@@ -238,6 +238,9 @@ export default class VFBToolBar extends React.Component {
       break;
     case 'openNeuroglass':
       safeGa('vfb.send', 'pageview', (window.location.pathname + '?page=Neuroglass'));
+      if (typeof window.vfbGaDetail === 'function') {
+        window.vfbGaDetail('neuroglass', 'open-tab');
+      }
       openSceneInNeuroglass(new URLSearchParams(window.location.search).get('id'));
       break;
     default:
