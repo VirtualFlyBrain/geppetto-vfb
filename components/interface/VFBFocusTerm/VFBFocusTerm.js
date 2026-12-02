@@ -701,7 +701,7 @@ class VFBFocusTerm extends React.Component {
                       src={NeuroglassLogo}
                       alt="Open in Neuroglass"
                       onClick={() => {
-                        openSceneInNeuroglass(new URLSearchParams(window.location.search).get('id'));
+                        openSceneInNeuroglass(new URLSearchParams(window.location.search).get('id'), 'termbar');
                       }} />
                   </Tooltip>
                   : null}
