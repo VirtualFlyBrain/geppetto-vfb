@@ -111,6 +111,21 @@ const waitForInstanceMesh = async (page, preferredSuffixes = [INSTANCE_OBJ_SUFFI
 	}, { timeout }, INSTANCE_ID, preferredSuffixes);
 };
 
+/*
+ * The selection colour is applied after the mesh is in the scene (once the
+ * term is focused and selected), so on a slow runner the mesh can still have
+ * its own colour for a few seconds. Wait for the colour, don't read it once.
+ */
+const waitForInstanceColor = async (page, color, timeout = 30000) => {
+	const deadline = Date.now() + timeout;
+	let meshState = await getInstanceMeshState(page);
+	while (meshState.color !== color && Date.now() < deadline) {
+		await page.waitFor(500);
+		meshState = await getInstanceMeshState(page);
+	}
+	return meshState;
+};
+
 /**
  * Opens Controls Menu inside Layers Component
  */
@@ -275,7 +290,7 @@ describe('VFB Layer Component Tests', () => {
 		// Check VFB_jrchk4wj neuron is selected by default, should be the case since it was last one to load
 		it('Instance VFB_jrchk4wj Selected', async () => {
 			await waitForInstanceMesh(page);
-			const meshState = await getInstanceMeshState(page);
+			const meshState = await waitForInstanceColor(page, "ffcc00");
 			expect(meshState.key).toBeDefined();
 			expect(meshState.color).toEqual("ffcc00");
 		})
@@ -283,8 +298,7 @@ describe('VFB Layer Component Tests', () => {
 		// Click on control's option to deselect VFB_jrchk4wj instance and check is now deselected
 		it('Unselect VFB_jrchk4wj Instance', async () => {
 			await clickLayerControlsElement(page, 'Unselect');
-			await page.waitFor(3000);
-			const meshState = await getInstanceMeshState(page);
+			const meshState = await waitForInstanceColor(page, "00ff00");
 			expect(meshState.key).toBeDefined();
 			expect(meshState.color).toEqual("00ff00");
 		})

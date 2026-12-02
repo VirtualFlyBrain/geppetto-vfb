@@ -4,6 +4,7 @@ import {
   sceneTerms,
   buildNeuroglassState,
   neuroglassUrl,
+  trackNeuroglass,
   neuroglassAvailable,
   watchOpacityChanges,
   OPACITY_SET_EVENT
@@ -15,6 +16,41 @@ const DEBOUNCE_TIME = 300;
 const MOBILE_MAX_WIDTH = 1199;
 const DESKTOP_LAYOUT = "4panel-alt";
 const MOBILE_LAYOUT = "3d";
+// A viewer that has not loaded after this long is reported as a timeout
+const LOAD_TIMEOUT = 20000;
+
+/*
+ * Usage and failure reporting, as GA events through VFBMain's gaDetail
+ * (window.vfbGaDetail), which puts the facts in the event name:
+ *   neuroglass:load:<template>        the iframe is (re)loaded with a new state
+ *   neuroglass:update                 the state is replaced in place (#! only)
+ *   neuroglass:update-failed          the in-place update failed; reloading
+ *   neuroglass:loaded:<time>          the iframe page arrived (lt2s ... gt20s)
+ *   neuroglass:timeout:<template>     no load within LOAD_TIMEOUT
+ *   neuroglass:unavailable:<reason>   a message is shown instead of the viewer
+ *   neuroglass:panel-shown / hidden   its tab brought to the front / covered
+ * "loaded" means the page arrived, not that Neuroglass rendered: the iframe is
+ * cross-origin, so its content can't be checked from here.
+ */
+function track (...parts) {
+  trackNeuroglass(...parts);
+}
+
+function loadTimeBucket (ms) {
+  if (ms < 2000) {
+    return "lt2s";
+  }
+  if (ms < 5000) {
+    return "2-5s";
+  }
+  if (ms < 10000) {
+    return "5-10s";
+  }
+  if (ms < 20000) {
+    return "10-20s";
+  }
+  return "gt20s";
+}
 
 /*
  * Scene changes the viewer follows, besides terms added to or removed from the
@@ -85,7 +121,12 @@ class VFBNeuroglassViewer extends Component {
     this.iframe = null;
     // URL of the state the iframe shows now
     this.currentUrl = "";
+    // When the current iframe load started, and its timeout
+    this.loadStarted = 0;
+    this.loadTimer = undefined;
+    this.loadTimedOut = false;
     this.scheduleUpdate = this.scheduleUpdate.bind(this);
+    this.iframeLoaded = this.iframeLoaded.bind(this);
     this.mediaQueryChanged = this.mediaQueryChanged.bind(this);
     this.setIframe = this.setIframe.bind(this);
   }
@@ -104,6 +145,10 @@ class VFBNeuroglassViewer extends Component {
    * followed. The focused term becomes the selected layer on the next build.
    */
   componentDidUpdate (prevProps, prevState) {
+    // Its tab brought to the front, or another tab put over it
+    if (prevProps.visible !== undefined && this.props.visible !== prevProps.visible) {
+      track(this.props.visible ? "panel-shown" : "panel-hidden");
+    }
     if (prevProps.idsList !== this.props.idsList
         || prevState.isMobile !== this.state.isMobile
         || (this.props.visible && !prevProps.visible)) {
@@ -113,6 +158,7 @@ class VFBNeuroglassViewer extends Component {
 
   componentWillUnmount () {
     clearTimeout(this.debounceTimer);
+    clearTimeout(this.loadTimer);
     // Drop any build still in flight
     this.buildRequest++;
     this.mediaQuery.removeListener(this.mediaQueryChanged);
@@ -132,9 +178,42 @@ class VFBNeuroglassViewer extends Component {
     this.debounceTimer = setTimeout(() => this.updateSource(), DEBOUNCE_TIME);
   }
 
-  showMessage (message) {
+  /*
+   * reason is reported once per change of message, not on every rebuild of
+   * the same scene.
+   */
+  showMessage (message, reason) {
+    if (reason && (this.state.src !== "" || this.state.message !== message)) {
+      track("unavailable", reason);
+    }
+    clearTimeout(this.loadTimer);
     this.currentUrl = "";
     this.setState({ src: "", message: message });
+  }
+
+  startLoad (url) {
+    clearTimeout(this.loadTimer);
+    this.loadStarted = Date.now();
+    this.loadTimedOut = false;
+    track("load", window.templateID);
+    this.loadTimer = setTimeout(() => {
+      this.loadTimedOut = true;
+      track("timeout", window.templateID);
+      if (typeof window.gtag === "function") {
+        window.gtag("event", "exception", { description: "neuroglass-load-timeout | " + window.templateID, fatal: false });
+      }
+    }, LOAD_TIMEOUT);
+    this.setState({ src: url });
+  }
+
+  // iframe load event: fires when its page arrives, not on #! updates
+  iframeLoaded () {
+    if (!this.loadStarted) {
+      return;
+    }
+    clearTimeout(this.loadTimer);
+    track(this.loadTimedOut ? "loaded-late" : "loaded", loadTimeBucket(Date.now() - this.loadStarted));
+    this.loadStarted = 0;
   }
 
   /*
@@ -151,12 +230,14 @@ class VFBNeuroglassViewer extends Component {
     if (loaded) {
       try {
         this.iframe.contentWindow.location.replace(url);
+        track("update");
         return;
       } catch (error) {
+        track("update-failed");
         console.warn("[Neuroglass] in-place update failed, reloading the viewer", error);
       }
     }
-    this.setState({ src: url });
+    this.startLoad(url);
   }
 
   async updateSource () {
@@ -165,16 +246,16 @@ class VFBNeuroglassViewer extends Component {
       return;
     }
     if (!browserRunsNeuroglass()) {
-      this.showMessage("The Neuroglass viewer needs a newer browser. Please update your browser to use it.");
+      this.showMessage("The Neuroglass viewer needs a newer browser. Please update your browser to use it.", "browser");
       return;
     }
     const templateId = window.templateID;
     if (!templateId) {
-      this.showMessage("Load a template to see the scene in Neuroglass.");
+      this.showMessage("Load a template to see the scene in Neuroglass.", "no-template");
       return;
     }
     if (!neuroglassAvailable(templateId)) {
-      this.showMessage("Neuroglass data (precomputed) is not available yet for template " + templateId + ".");
+      this.showMessage("Neuroglass data (precomputed) is not available yet for template " + templateId + ".", "template-data");
       return;
     }
     const request = ++this.buildRequest;
@@ -188,7 +269,7 @@ class VFBNeuroglassViewer extends Component {
       console.warn("[Neuroglass] no precomputed data for: " + result.missing.join(", "));
     }
     if (result.state === null) {
-      this.showMessage("None of the terms in the scene has Neuroglass data (precomputed) yet.");
+      this.showMessage("None of the terms in the scene has Neuroglass data (precomputed) yet.", "terms-data");
     } else {
       this.showState(neuroglassUrl(result.state));
     }
@@ -208,6 +289,7 @@ class VFBNeuroglassViewer extends Component {
         <iframe
           ref={this.setIframe}
           src={src}
+          onLoad={this.iframeLoaded}
           style={{ width: "100%", height: "100%", border: "none", backgroundColor: "#000" }}
           title="Neuroglass Viewer"
           allow="accelerometer; camera; gyroscope; microphone; web-share"

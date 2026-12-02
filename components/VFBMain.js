@@ -244,6 +244,14 @@ class VFBMain extends React.Component {
      * start in (View menu), else the default view (V2 default).
      */
     var startJson = this.viewJson(viewFromUrl()) || this.viewJson(getStartView()) || this.viewJson(defaultView);
+    // Reported once GA is set up (componentDidMount): which view, and why
+    if (this.viewJson(viewFromUrl())) {
+      this.startView = { source: "url", id: canonicalView(viewFromUrl()) };
+    } else if (this.viewJson(getStartView())) {
+      this.startView = { source: "saved", id: canonicalView(getStartView()) };
+    } else {
+      this.startView = { source: "default", id: defaultView };
+    }
     this.model = FlexLayout.Model.fromJson(startJson);
     Object.assign(this.state, this.viewStateFlags(startJson));
     this.watchTabClose();
@@ -961,6 +969,9 @@ class VFBMain extends React.Component {
     id = canonicalView(id);
     setViewInUrl(id === defaultView && getStartView() === undefined ? undefined : id);
     safeGa('vfb.send', 'pageview', (window.location.pathname + '?page=View_' + id));
+    if (typeof window.vfbGaDetail === 'function') {
+      window.vfbGaDetail('view', id);
+    }
   }
 
   /* The id of the view the current arrangement matches, or undefined. */
@@ -1039,6 +1050,9 @@ class VFBMain extends React.Component {
       this.UIUpdateItem(buttonState, "vfbCircuitBrowser");
       break;
     case 'neuroglassViewerVisible':
+      if (typeof window.vfbGaDetail === 'function') {
+        window.vfbGaDetail('neuroglass', this.state.neuroglassViewerVisible ? 'panel-close' : 'panel-open');
+      }
       this.UIUpdateItem(buttonState, "vfbNeuroglassViewer");
       break;
     case 'spotlightVisible':
@@ -1676,6 +1690,9 @@ class VFBMain extends React.Component {
     } else if (component === "vfbNeuroglassViewer") {
       let neuroglassViewerVisibility = node.isVisible();
       node.setEventListener("close", () => {
+        if (typeof window.vfbGaDetail === 'function') {
+          window.vfbGaDetail('neuroglass', 'panel-close');
+        }
         self.setState({
           UIUpdated: true,
           neuroglassViewerVisible: false
@@ -2518,6 +2535,9 @@ class VFBMain extends React.Component {
      * in the same shape: name:parts joined with ':', page as the label.
      */
     window.vfbGaDetail = gaDetail;
+    if (this.startView) {
+      gaDetail('view-start', this.startView.source, this.startView.id);
+    }
     /*
      * The extra diagnostics RetryFetch/Direct* attach to a failure (tab
      * visibility, online status, whether a Page Lifecycle freeze happened

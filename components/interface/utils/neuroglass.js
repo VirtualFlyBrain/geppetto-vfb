@@ -532,26 +532,54 @@ function showMessage (win, text) {
 }
 
 /*
- * Menu action. The tab is opened straight away, inside the click, so pop-up
- * blockers allow it; it is pointed at Neuroglass once the zips are checked.
+ * GA event through VFBMain's gaDetail (window.vfbGaDetail), which puts the
+ * facts in the event name: neuroglass:<parts>. Reporting never throws.
  */
-export function openSceneInNeuroglass (focusId) {
+export function trackNeuroglass (...parts) {
+  try {
+    if (typeof window.vfbGaDetail === "function") {
+      window.vfbGaDetail("neuroglass", ...parts);
+    }
+  } catch (error) {
+    // Reporting must never break Neuroglass
+  }
+}
+
+/*
+ * Opens the scene in Neuroglass in a new tab. The tab is opened straight away,
+ * inside the click, so pop-up blockers allow it; it is pointed at Neuroglass
+ * once the zips are checked.
+ *
+ * source says which control was used (menu, termbar, 3d), reported as
+ * neuroglass:open-tab:<source>, then the outcome:
+ *   neuroglass:open-tab-ok:<source>           the tab was pointed at Neuroglass
+ *   neuroglass:open-tab-blocked:<source>      the browser blocked the new tab
+ *   neuroglass:open-tab-none:<reason>         no Neuroglass data: no-template, template-data, terms-data
+ *   neuroglass:open-tab-error:<source>        building the scene failed
+ */
+export function openSceneInNeuroglass (focusId, source = "other") {
+  trackNeuroglass("open-tab", source);
   const win = window.open("", "_blank");
   if (win) {
     win.opener = null;
     showMessage(win, "Preparing the scene for Neuroglass...");
+  } else {
+    trackNeuroglass("open-tab-blocked", source);
   }
   const templateId = window.templateID;
   if (!templateId) {
+    trackNeuroglass("open-tab-none", "no-template");
     showMessage(win, "Load a template first: there is nothing in the 3D scene to open in Neuroglass.");
     return Promise.resolve(null);
   }
   if (!TEMPLATE_VIEWS[templateId]) {
+    trackNeuroglass("open-tab-none", "template-data");
     showMessage(win, "Neuroglass data (precomputed) is not available yet for template " + templateId + ".");
     return Promise.resolve(null);
   }
   return buildNeuroglassState(sceneTerms(), templateId, focusId).then(function (result) {
     if (!result.state) {
+      trackNeuroglass("open-tab-none", "terms-data");
       showMessage(win, "None of the terms in the scene has Neuroglass data (precomputed) yet.");
       return result;
     }
@@ -564,7 +592,13 @@ export function openSceneInNeuroglass (focusId) {
     } else {
       window.open(url, "_blank", "noopener");
     }
+    trackNeuroglass("open-tab-ok", source);
     return result;
+  }).catch(function (error) {
+    trackNeuroglass("open-tab-error", source);
+    console.warn("[Neuroglass] could not build the scene", error);
+    showMessage(win, "The scene could not be opened in Neuroglass. Please try again.");
+    return null;
   });
 }
 
