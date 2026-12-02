@@ -91,7 +91,7 @@ export default class VFBNeuroglassButton extends Component {
     });
     button.addEventListener('click', event => {
       event.stopPropagation();
-      openSceneInNeuroglass(new URLSearchParams(window.location.search).get('id'));
+      openSceneInNeuroglass(new URLSearchParams(window.location.search).get('id'), '3d');
     });
     host.appendChild(button);
     this.button = button;

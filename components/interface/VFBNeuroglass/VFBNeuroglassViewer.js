@@ -4,6 +4,7 @@ import {
   sceneTerms,
   buildNeuroglassState,
   neuroglassUrl,
+  trackNeuroglass,
   neuroglassAvailable,
   watchOpacityChanges,
   OPACITY_SET_EVENT
@@ -27,17 +28,12 @@ const LOAD_TIMEOUT = 20000;
  *   neuroglass:loaded:<time>          the iframe page arrived (lt2s ... gt20s)
  *   neuroglass:timeout:<template>     no load within LOAD_TIMEOUT
  *   neuroglass:unavailable:<reason>   a message is shown instead of the viewer
+ *   neuroglass:panel-shown / hidden   its tab brought to the front / covered
  * "loaded" means the page arrived, not that Neuroglass rendered: the iframe is
  * cross-origin, so its content can't be checked from here.
  */
 function track (...parts) {
-  try {
-    if (typeof window.vfbGaDetail === "function") {
-      window.vfbGaDetail("neuroglass", ...parts);
-    }
-  } catch (error) {
-    // Reporting must never break the viewer
-  }
+  trackNeuroglass(...parts);
 }
 
 function loadTimeBucket (ms) {
@@ -149,6 +145,10 @@ class VFBNeuroglassViewer extends Component {
    * followed. The focused term becomes the selected layer on the next build.
    */
   componentDidUpdate (prevProps, prevState) {
+    // Its tab brought to the front, or another tab put over it
+    if (prevProps.visible !== undefined && this.props.visible !== prevProps.visible) {
+      track(this.props.visible ? "panel-shown" : "panel-hidden");
+    }
     if (prevProps.idsList !== this.props.idsList
         || prevState.isMobile !== this.state.isMobile
         || (this.props.visible && !prevProps.visible)) {
