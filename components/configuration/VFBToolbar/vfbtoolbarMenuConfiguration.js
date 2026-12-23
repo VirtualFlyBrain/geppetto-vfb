@@ -262,6 +262,14 @@ var toolbarMenu = {
           }
         },
         {
+          label: "Chat",
+          icon: "fa fa-comments",
+          action: {
+            handlerAction: "UIElementHandler",
+            parameters: ["chatVisible"]
+          }
+        },
+        {
           label: "Download Contents",
           icon: "fa fa-download",
           action: {

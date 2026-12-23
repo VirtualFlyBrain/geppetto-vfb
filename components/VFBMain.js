@@ -29,6 +29,7 @@ import VFBQuickHelp from './interface/VFBOverview/QuickHelp';
 import VFBGraph from './interface/VFBGraph/VFBGraph';
 import VFBCircuitBrowser from './interface/VFBCircuitBrowser/VFBCircuitBrowser';
 import VFBNeuroglassViewer from './interface/VFBNeuroglass/VFBNeuroglassViewer';
+import VFBChat from './interface/VFBChat/VFBChat';
 import VFBOrientationGizmo from './interface/VFBOrientationGizmo/VFBOrientationGizmo';
 import VFBNeuroglassButton from './interface/VFBNeuroglassButton/VFBNeuroglassButton';
 import { connect } from "react-redux";
@@ -74,6 +75,8 @@ class VFBMain extends React.Component {
       graphVisible : true,
       circuitBrowserVisible : true,
       neuroglassViewerVisible : true,
+      // Not in the default layout: opened from the Tools menu.
+      chatVisible : false,
       htmlFromToolbar: undefined,
       idSelected: undefined,
       instanceOnFocus: undefined,
@@ -118,6 +121,7 @@ class VFBMain extends React.Component {
     this.graphReference = undefined;
     this.circuitBrowserReference = undefined;
     this.neuroglassViewerReference = undefined;
+    this.chatReference = undefined;
     this.listViewerReference = undefined;
     this.focusTermReference = undefined;
     this.idOnFocus = undefined;
@@ -1056,6 +1060,25 @@ class VFBMain extends React.Component {
       }
       this.UIUpdateItem(buttonState, "vfbNeuroglassViewer");
       break;
+    case 'chatVisible':
+      /*
+       * The chat tab is not part of any stored view, so a view switch can drop
+       * it while chatVisible stays true. Ask the layout, not the flag.
+       */
+      if (this.findTabNode("vfbChat") === undefined) {
+        this.reopenUIComponent({
+          type: "tab",
+          name: "Chat",
+          component: "vfbChat"
+        });
+        this.setState({
+          UIUpdated: true,
+          chatVisible: true
+        });
+      } else {
+        this.UIUpdateItem(buttonState, "vfbChat");
+      }
+      break;
     case 'spotlightVisible':
       this.setState({
         UIUpdated: true,
@@ -1471,6 +1494,12 @@ class VFBMain extends React.Component {
         }
         this.setState({ UIUpdated: false });
         break;
+      case 'chatVisible':
+        if (this.chatReference !== undefined && this.chatReference !== null) {
+          this.restoreUIComponent("vfbChat");
+        }
+        this.setState({ UIUpdated: false });
+        break;
       case 'treeBrowserVisible':
         if (this.treeBrowserReference !== undefined && this.treeBrowserReference !== null) {
           this.restoreUIComponent("treeBrowser");
@@ -1704,6 +1733,19 @@ class VFBMain extends React.Component {
       let _width = node.getRect().width;
       return (<div className="flexChildContainer" style={{ position : "fixed", overflow : "hidden", height: _height, width: _width }}>
         <VFBNeuroglassViewer ref={ref => this.neuroglassViewerReference = ref} visible={neuroglassViewerVisibility} />
+      </div>);
+    } else if (component === "vfbChat") {
+      node.setEventListener("close", () => {
+        self.setState({
+          UIUpdated: true,
+          chatVisible: false
+        });
+      });
+      this.UIElementsVisibility[component] = node.isVisible();
+      let _height = node.getRect().height;
+      let _width = node.getRect().width;
+      return (<div className="flexChildContainer" style={{ position : "fixed", overflow : "hidden", height: _height, width: _width }}>
+        <VFBChat ref={ref => this.chatReference = ref} />
       </div>);
     }
   }
