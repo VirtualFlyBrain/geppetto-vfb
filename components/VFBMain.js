@@ -18,6 +18,7 @@ import {
 } from './interface/utils/layoutViews';
 import { showConnectionNotice } from './interface/utils/connectionNotice';
 import { initTermPageMetadata, updateTermPageMetadata } from './interface/utils/pageMetadata';
+import { installSceneBridge } from './interface/utils/sceneBridge';
 import VFBDownloadContents from './interface/VFBDownloadContents/VFBDownloadContents';
 import VFBUploader from './interface/VFBUploader/VFBUploader';
 import HTMLViewer from '@geppettoengine/geppetto-ui/html-viewer/HTMLViewer';
@@ -2012,6 +2013,9 @@ class VFBMain extends React.Component {
       this.handlerInstanceUpdate(meta);
       this.props.setTermInfo(meta, true);
     }.bind(this);
+
+    // window.vfbScene: snapshot / apply / undo over the scene (see sceneBridge.js).
+    installSceneBridge(this);
 
     /*
      * Fetch the VFBquery "Query For" set (get_term_info.Queries) for a term so
