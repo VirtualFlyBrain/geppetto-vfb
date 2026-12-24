@@ -298,7 +298,7 @@ export default class VFBChat extends Component {
           return (<button key={key} type="button" style={STYLES.askLink} title="Ask this"
             onClick={() => self.send(ask)}>{token.text}</button>);
         }
-        return <a key={key} href={token.href} target="_blank" rel="noopener noreferrer" style={STYLES.link}>{token.text}</a>;
+        return <a key={key} href={token.href} title={token.title} target="_blank" rel="noopener noreferrer" style={STYLES.link}>{token.text}</a>;
       }
       return <React.Fragment key={key}>{token.text}</React.Fragment>;
     });

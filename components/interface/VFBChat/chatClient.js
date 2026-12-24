@@ -135,14 +135,18 @@ export function safeHref (href) {
 }
 
 /**
- * Inline markdown to tokens: { type: 'text' | 'bold' | 'code' | 'link', text, href? }.
+ * Inline markdown to tokens: { type: 'text' | 'bold' | 'code' | 'link', text, href?, title? }.
  * Deliberately small: links, **bold** and `code`. Anything else stays text, so
  * nothing in an answer can become markup.
  */
 export function parseInline (text) {
   var tokens = [];
   var source = String(text === undefined || text === null ? '' : text);
-  var pattern = /\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`/g;
+  /*
+   * A link may carry a title: [label](url "title"). The service writes one on
+   * every term and count link, so without it the raw markdown was shown.
+   */
+  var pattern = /\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)|\*\*([^*\n]+)\*\*|`([^`\n]+)`/g;
   var last = 0;
   var match;
   while ((match = pattern.exec(source)) !== null) {
@@ -152,14 +156,14 @@ export function parseInline (text) {
     if (match[1] !== undefined) {
       var href = safeHref(match[2]);
       if (href) {
-        tokens.push({ type: 'link', text: match[1], href: href });
+        tokens.push({ type: 'link', text: match[1], href: href, title: match[3] });
       } else {
         tokens.push({ type: 'text', text: match[1] });
       }
-    } else if (match[3] !== undefined) {
-      tokens.push({ type: 'bold', text: match[3] });
+    } else if (match[4] !== undefined) {
+      tokens.push({ type: 'bold', text: match[4] });
     } else {
-      tokens.push({ type: 'code', text: match[4] });
+      tokens.push({ type: 'code', text: match[5] });
     }
     last = pattern.lastIndex;
   }
