@@ -43,7 +43,25 @@ export default class VFBSearchAssist extends Component {
   }
 
   componentDidUpdate () {
+    var open = this.isOpen();
+    if (open && !this.wasOpen) {
+      setTimeout(() => this.closeFilters(), 0);
+    }
+    this.wasOpen = open;
     this.makeRoom();
+  }
+
+  /*
+   * The filter list starts open and would cover the panel. geppetto-ui keeps
+   * that state to itself, so close it with its own button, which also opens it
+   * again. Filters already set stay set.
+   */
+  closeFilters () {
+    var filters = document.getElementById('paperFilters');
+    var button = filters && filters.parentNode.querySelector('svg');
+    if (button) {
+      button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
   }
 
   componentWillUnmount () {
@@ -61,7 +79,7 @@ export default class VFBSearchAssist extends Component {
       results.style.marginTop = panel ? panel.offsetHeight + RESULTS_GAP + 'px' : '';
       results.style.height = panel ? 'calc(80vh - ' + (panel.offsetHeight + 90) + 'px)' : '50%';
     }
-    // The filter list floats over the right of the box while it is open.
+    // Opened again by the user, the filter list floats over the right of the box.
     if (this.panelRef.current) {
       var filters = document.getElementById('paperFilters');
       var covered = filters === null ? 0 : this.panelRef.current.getBoundingClientRect().right - filters.getBoundingClientRect().left;

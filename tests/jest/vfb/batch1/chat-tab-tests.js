@@ -106,8 +106,11 @@ describe('VFB Chat Tab Tests', () => {
 		await page.keyboard.type('medulla');
 		await wait4selector(page, '.searchResult', { visible: true, timeout: 60000 });
 		expect(await page.evaluate(() => document.getElementById('vfbSearchAssist'))).toBeNull();
+		expect(await page.evaluate(() => document.getElementById('paperFilters') !== null)).toBe(true);
 		await page.keyboard.type(' receives input from which neurons?');
 		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
+		// The filter list would cover the panel: closed, but its button still opens it.
+		await page.waitForFunction(() => document.getElementById('paperFilters') === null, { timeout: 5000 });
 		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0 && document.getElementsByClassName('searchResult')[0].innerText.startsWith('medulla (FBbt_00003748)'), { timeout: 60000 });
 	}, 180000);
 });
