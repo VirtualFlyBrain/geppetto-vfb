@@ -2,7 +2,7 @@ const puppeteer = require('puppeteer');
 const { TimeoutError } = require('puppeteer/Errors');
 
 import { getCommandLineArg, getUrlFromProjectId } from '../cmdline.js';
-import { wait4selector, click, testLandingPage, flexWindowClick, findElementByText, selectTab, setTextFieldValue } from '../utils';
+import { wait4selector, click, testLandingPage, flexWindowClick, findElementByText, selectTab, setTextFieldValue, closeModalWindow } from '../utils';
 import * as ST from '../selectors';
 
 const baseURL = process.env.url ||  'http://localhost:8080/org.geppetto.frontend';
@@ -133,6 +133,12 @@ describe('VFB Circuit Browser Tests', () => {
 	beforeAll(async () => {
 		//increases timeout to ~8 minutes
 		jest.setTimeout(TEN_MINUTES);
+		/*
+		 * At puppeteer's default 800x600 the panel is so small that the query box
+		 * lies over the key, and a click on the key's arrow folds the query box
+		 * away instead, hiding the weight field from the tests after it.
+		 */
+		await page.setViewport({ width: 1600, height: 1000 });
 		await page.goto(projectURL);
 	});
 
@@ -246,7 +252,9 @@ describe('VFB Circuit Browser Tests', () => {
 
 		it('Open the Circuit Browser from LC12', async () => {
 			await page.goto(baseURL + "/geppetto?id=FBbt_00100484");
-			await testLandingPage(page, 'FBbt_00100484');
+			// testLandingPage waits for a deselect button, which only individuals have
+			await wait4selector(page, ST.SPINNER_SELECTOR, { hidden: true, timeout : 120 * ONE_SECOND });
+			await closeModalWindow(page);
 			await selectTab(page, "Term Info");
 			await wait4selector(page, '#circuitBrowserLink', { visible: true, timeout : 150 * ONE_SECOND });
 			await page.click("#circuitBrowserLink");
