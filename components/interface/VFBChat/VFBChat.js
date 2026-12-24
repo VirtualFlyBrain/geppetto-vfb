@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, parseInline, parseBlocks, transcriptOf } from './chatClient';
+import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, chatQueryFromUrl, mentionsSelection, parseInline, parseBlocks, transcriptOf } from './chatClient';
 
 /*
  * Chat tab: ask VFB questions from inside the viewer.
@@ -20,7 +20,12 @@ const STYLES = {
   user: { margin: '8px 0 8px 15%', padding: '7px 10px', borderRadius: '10px 10px 2px 10px', background: '#0a5f85', color: '#ffffff', whiteSpace: 'pre-wrap' },
   assistant: { margin: '8px 10% 8px 0', padding: '8px 10px', borderRadius: '10px 10px 10px 2px', background: '#2e2e2e' },
   error: { margin: '8px 0', padding: '7px 10px', borderRadius: '6px', background: '#4a1f1f', color: '#f6b6b6' },
-  status: { margin: '6px 0', color: '#b8b8b8', fontStyle: 'italic' },
+  progress: { margin: '8px 10% 8px 0', padding: '8px 10px', borderRadius: '10px 10px 10px 2px', background: '#262626', color: '#c8c8c8' },
+  stepDone: { color: '#9a9a9a' },
+  stepNow: { color: '#ffffff' },
+  hint: { marginTop: '6px', color: '#b8b8b8', fontSize: '11px' },
+  note: { margin: '8px 0', padding: '7px 10px', borderRadius: '6px', background: '#2b2410', color: '#f5e3b0' },
+  askLink: { background: 'none', border: 0, padding: 0, color: '#dff7e7', cursor: 'pointer', font: 'inherit', textDecoration: 'underline' },
   paragraph: { margin: '0 0 8px 0' },
   heading: { margin: '4px 0 6px 0', fontWeight: 'bold', fontSize: '14px' },
   list: { margin: '0 0 8px 0', paddingLeft: '18px' },
@@ -51,7 +56,8 @@ export default class VFBChat extends Component {
 
   constructor (props) {
     super(props);
-    this.state = { messages: [], input: '', busy: false, status: '' };
+    this.state = { messages: [], input: '', busy: false, steps: [], elapsed: 0 };
+    this.timer = undefined;
     this.nextId = 1;
     this.chatContext = undefined;
     this.controller = undefined;
@@ -64,7 +70,7 @@ export default class VFBChat extends Component {
   }
 
   componentDidUpdate (prevProps, prevState) {
-    if (prevState.messages !== this.state.messages || prevState.status !== this.state.status) {
+    if (prevState.messages !== this.state.messages || prevState.steps !== this.state.steps) {
       var log = this.logRef.current;
       if (log) {
         log.scrollTop = log.scrollHeight;
@@ -74,6 +80,28 @@ export default class VFBChat extends Component {
 
   componentWillUnmount () {
     this.stop();
+    this.stopClock();
+  }
+
+  /*
+   * An answer takes from twenty seconds to well over a minute, and the service
+   * can be silent for half a minute while it plans. A status line alone looked
+   * stuck, so the steps so far are listed and a clock runs beside the current one.
+   */
+  startClock () {
+    var self = this;
+    var started = Date.now();
+    this.stopClock();
+    this.timer = setInterval(function () {
+      self.setState({ elapsed: Math.round((Date.now() - started) / 1000) });
+    }, 1000);
+  }
+
+  stopClock () {
+    if (this.timer !== undefined) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
   }
 
   // FlexLayout calls this on the other panels; nothing to recompute here.
@@ -125,8 +153,15 @@ export default class VFBChat extends Component {
     var self = this;
     var userMessage = { id: this.nextId++, role: 'user', content: question };
     var outgoing = this.state.messages.concat([userMessage]);
+    var shown = outgoing;
+    var scene = this.snapshot();
+    if (mentionsSelection(question) && scene && Array.isArray(scene.selected) && scene.selected.length === 0) {
+      // The service cannot say this: it only sees that no id was selected.
+      shown = outgoing.concat([{ id: this.nextId++, role: 'note', content: 'Nothing is selected in the viewer. Select an item first, or name it in your question.' }]);
+    }
     var answerId = this.nextId++;
-    this.setState({ messages: outgoing, input: '', busy: true, status: 'Thinking' });
+    this.setState({ messages: shown, input: '', busy: true, steps: ['Thinking'], elapsed: 0 });
+    this.startClock();
 
     var update = function (change) {
       self.setState(function (state) {
@@ -146,21 +181,31 @@ export default class VFBChat extends Component {
     };
     var finish = function (errorText) {
       self.controller = undefined;
+      self.stopClock();
       self.setState(function (state) {
         var messages = state.messages;
         if (errorText) {
           messages = messages.concat([{ id: self.nextId++, role: 'error', content: errorText }]);
         }
-        return { messages: messages, busy: false, status: '' };
+        return { messages: messages, busy: false, steps: [], elapsed: 0 };
       });
     };
 
     var done = false;
     var feed = createSseParser(function (name, data) {
       if (name === 'status') {
-        self.setState({ status: String(data.message || '') });
+        var step = String(data.message || '').replace(/[.\u2026\s]+$/, '');
+        if (step !== '') {
+          self.setState(function (state) {
+            return state.steps[state.steps.length - 1] === step ? null : { steps: state.steps.concat([step]) };
+          });
+        }
       } else if (name === 'delta') {
         var chunk = String(data.text || '');
+        // The answer is arriving: the step list has done its job.
+        if (self.state.steps.length > 0) {
+          self.setState({ steps: [] });
+        }
         update(function (message) {
           return { content: message.content + chunk, streaming: true };
         });
@@ -195,7 +240,7 @@ export default class VFBChat extends Component {
       signal: this.controller ? this.controller.signal : undefined,
       body: JSON.stringify({
         messages: transcriptOf(outgoing),
-        scene: sceneForChat(this.snapshot()),
+        scene: sceneForChat(scene),
         context: this.chatContext,
         focus: focus && focus.id && focus.query_type ? { id: focus.id, query_type: focus.query_type } : undefined
       })
@@ -247,6 +292,11 @@ export default class VFBChat extends Component {
         if (id !== undefined) {
           return (<button key={key} type="button" style={STYLES.termLink} title="Open in the viewer"
             onClick={() => self.openTerm(id, token.text)}>{token.text}</button>);
+        }
+        var ask = chatQueryFromUrl(token.href);
+        if (ask !== undefined) {
+          return (<button key={key} type="button" style={STYLES.askLink} title="Ask this"
+            onClick={() => self.send(ask)}>{token.text}</button>);
         }
         return <a key={key} href={token.href} target="_blank" rel="noopener noreferrer" style={STYLES.link}>{token.text}</a>;
       }
@@ -353,9 +403,22 @@ export default class VFBChat extends Component {
             if (message.role === 'error') {
               return <div key={message.id} style={STYLES.error} role="alert">{message.content}</div>;
             }
+            if (message.role === 'note') {
+              return <div key={message.id} style={STYLES.note}>{message.content}</div>;
+            }
             return self.renderAssistant(message);
           })}
-          {this.state.busy && this.state.status !== '' && <div style={STYLES.status}>{this.state.status}…</div>}
+          {this.state.busy && this.state.steps.length > 0 && (
+            <div style={STYLES.progress} role="status">
+              {this.state.steps.map(function (step, index) {
+                var last = index === self.state.steps.length - 1;
+                return (<div key={'step' + index} style={last ? STYLES.stepNow : STYLES.stepDone}>
+                  {last ? step + '… ' + self.state.elapsed + ' s' : step}
+                </div>);
+              })}
+              <div style={STYLES.hint}>Answers are built from live VFB queries and can take a minute or more.</div>
+            </div>
+          )}
         </div>
         <form style={STYLES.form} onSubmit={this.onSubmit}>
           <textarea id="vfbChatInput" rows={2} style={STYLES.input} aria-label="Ask a question" placeholder="Ask a question"

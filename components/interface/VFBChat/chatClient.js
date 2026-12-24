@@ -103,6 +103,32 @@ export function vfbIdFromUrl (href) {
   return undefined;
 }
 
+/**
+ * The question carried by a link back to the chat site (…/?query=<question>).
+ * Answers suggest follow-up questions this way; in the tab they are asked in
+ * place instead of opening the chat site.
+ */
+export function chatQueryFromUrl (href) {
+  if (typeof href !== 'string') {
+    return undefined;
+  }
+  var match = href.match(/^https?:\/\/chat\.virtualflybrain\.org\/?\?(?:[^#]*&)?query=([^&#]+)/i);
+  if (!match) {
+    return undefined;
+  }
+  try {
+    var question = decodeURIComponent(match[1].replace(/\+/g, ' ')).trim();
+    return question !== '' && question.length <= 500 ? question : undefined;
+  } catch (e) {
+    return undefined;
+  }
+}
+
+/** True when the wording refers to a selection ("the selected neuron"). */
+export function mentionsSelection (question) {
+  return /(?:^|[^a-z])(?:selected|my selection|the selection|highlighted)(?:[^a-z]|$)/i.test(String(question || ''));
+}
+
 /** Only http(s) links are rendered as links. */
 export function safeHref (href) {
   return typeof href === 'string' && /^https?:\/\/[^\s]+$/i.test(href) ? href : undefined;
