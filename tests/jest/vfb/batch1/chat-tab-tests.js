@@ -135,4 +135,19 @@ describe('VFB Chat Tab Tests', () => {
 		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
 		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0, { timeout: 60000 });
 	}, 180000);
+
+	it('searches once per pause in the typing, not once per letter', async () => {
+		await page.click(ST.SPOT_LIGHT_SEARCH_INPUT_SELECTOR, { clickCount: 3 });
+		await page.keyboard.press('Backspace');
+		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length === 0, { timeout: 5000 });
+		const requests = [];
+		const count = request => request.method() === 'GET' && request.url().includes('/solr/ontology/select') && requests.push(request.url());
+		page.on('request', count);
+		await page.keyboard.type('fan-shaped body', { delay: 40 });
+		await page.waitForFunction(() => Array.from(document.getElementsByClassName('searchResult')).some(result => result.innerText.includes('fan-shaped body')), { timeout: 60000 });
+		page.removeListener('request', count);
+		// A slow test machine may pause long enough for one or two more.
+		expect(requests.length).toBeGreaterThan(0);
+		expect(requests.length).toBeLessThan(6);
+	}, 90000);
 });

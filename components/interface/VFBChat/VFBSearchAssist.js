@@ -19,7 +19,7 @@ import STYLES from './chatStyles';
  * container, which also keeps its click-outside handler from closing it. The
  * search calls getResults for every keystroke; that is how this hears the text.
  */
-const PAUSE_MS = 400;
+const PAUSE_MS = 300;
 const RESULTS_GAP = 14;
 const COMMAND_LABELS = { show: 'Show it', hide: 'Hide it', remove: 'Remove it', undo: 'Undo' };
 
@@ -129,19 +129,31 @@ export default class VFBSearchAssist extends Component {
     var search = value => getResultsSOLR(value, (status, data, ignored, number) => give(status, data, number), sorter, queryNumber, configuration);
     clearTimeout(this.timer);
     var fresh = this.state.host === undefined || !this.state.host.isConnected;
+    var question = isQuestion(text);
     // Several words keep the panel as it is until the search has answered, so it does not flicker.
-    var several = isMultiword(text);
+    var several = !question && isMultiword(text);
     this.setState({ text: text, host: this.hostNode(), askedId: fresh ? undefined : this.state.askedId, assumed: several && !fresh && this.state.assumed, filtered: hasFilters(configuration) });
-    if (isQuestion(text)) {
-      this.setState({ assumed: false });
-      this.timer = setTimeout(() => this.lookUp(text, request, search), PAUSE_MS);
-      return;
-    }
-    if (!several) {
+    if (!question && !several) {
       this.setState({ term: undefined, queries: [] });
-      search(text);
+    }
+    if (text.trim() === '') {
+      give('OK', [], queryNumber);
       return;
     }
+    // One search per pause in the typing, not one per letter: each takes a second or more.
+    this.timer = setTimeout(() => {
+      if (question) {
+        this.lookUp(text, request, search);
+      } else if (several) {
+        this.searchWords(text, request, search, give, sorter, queryNumber, configuration);
+      } else {
+        search(text);
+      }
+    }, PAUSE_MS);
+  }
+
+  /* Several words: a name if the list then shows a good match, else a question. */
+  searchWords (text, request, search, give, sorter, queryNumber, configuration) {
     getResultsSOLR(text, (status, data, ignored, number) => {
       if (request !== this.request) {
         return;
@@ -155,7 +167,7 @@ export default class VFBSearchAssist extends Component {
       var results = Array.from(document.getElementsByClassName('searchResult'));
       if (status !== 'OK' || results.length === 0 || hasLinkingWord(text) && !results.some(result => nameContains(result.textContent, text))) {
         this.setState({ assumed: true });
-        this.timer = setTimeout(() => this.lookUp(text, request, search), PAUSE_MS);
+        this.lookUp(text, request, search);
       } else {
         this.setState({ assumed: false, term: undefined, queries: [] });
       }
