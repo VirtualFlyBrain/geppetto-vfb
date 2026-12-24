@@ -10,7 +10,7 @@ export function ChatLink ({ href, title, children }) {
   var store = chatStore();
   var id = vfbIdFromUrl(href);
   if (id !== undefined) {
-    return <button type="button" style={STYLES.termLink} title="Open in Term Info" onClick={() => store.openTerm(id)}>{children}</button>;
+    return <button type="button" style={STYLES.termLink} title="Open its image on this template, or its Term Info if there is none" onClick={() => store.showTerm(id, undefined, true)}>{children}</button>;
   }
   var query = vfbQueryFromUrl(href);
   if (query !== undefined && typeof window.vfbRunQuery === 'function') {
@@ -148,7 +148,7 @@ class ResultGraph extends Component {
         {layout.nodes.map(function (node) {
           var known = /^(?:FBbt|VFB)[A-Za-z]*_/.test(node.id);
           var lines = wrapLabel(node.label, 23, 3);
-          var open = () => store.openTerm(node.id);
+          var open = () => store.showTerm(node.id, node.label, true);
           return (<g key={node.id} style={known ? STYLES.graphNode : undefined} role={known ? 'button' : undefined} tabIndex={known ? 0 : undefined}
             onClick={known ? open : undefined} onKeyDown={known ? event => event.key === 'Enter' && open() : undefined}>
             <title>{node.label}</title>
@@ -170,30 +170,26 @@ function UndoButton ({ message }) {
   return status === 'undone' ? <span style={STYLES.hint}>Undone</span> : null;
 }
 
-function Proposal ({ message }) {
+/* What "show X" did, with the term's other images on this template to pick from. */
+function Shown ({ message }) {
   var store = chatStore();
-  var status = store.changeState(message.changeSet);
-  return (<div style={STYLES.proposal}>
+  var others = message.others || [];
+  return (<div style={STYLES.shown}>
     <div>{message.content}</div>
-    {message.images.length > 0 && (<div style={STYLES.choices}>
-      {message.images.map(image => (
-        <label key={image.id} style={STYLES.choice}>
-          <input type="checkbox" style={STYLES.choiceBox} checked={message.chosen.indexOf(image.id) > -1} disabled={status === 'applied'} onChange={() => store.toggleChoice(message.id, image.id)} />
-          {image.thumbnail && <img src={image.thumbnail} alt="" style={STYLES.choiceThumb} />}
-          <span style={STYLES.choiceName}>{image.label}</span>
-        </label>
-      ))}
-    </div>)}
     <div style={STYLES.buttons}>
-      {message.images.length > 0 && status !== 'applied' && (
-        <button type="button" style={STYLES.primary} disabled={message.chosen.length === 0} onClick={() => store.applyProposal(message.id)}>
-          {message.chosen.length > 1 ? 'Add ' + message.chosen.length + ' to scene' : 'Add to scene'}
-        </button>
-      )}
       <UndoButton message={message} />
-      <button type="button" style={STYLES.secondary} onClick={() => store.openTerm(message.term.id)}>Term Info</button>
+      <button type="button" style={STYLES.secondary} title={'Term Info for ' + message.term.label} onClick={() => store.openTerm(message.term.id)}>Term Info</button>
       <button type="button" style={STYLES.secondary} onClick={() => store.say('What is ' + message.term.label + '?')}>Ask about it</button>
     </div>
+    {others.length > 0 && (<details style={STYLES.choices}>
+      <summary style={STYLES.summary}>Other images on this template ({others.length})</summary>
+      {others.map(image => (
+        <button key={image.id} type="button" style={STYLES.choice} title={'Add to scene: ' + image.label} onClick={() => store.showTerm(image.id, image.label)}>
+          {image.thumbnail && <img src={image.thumbnail} alt="" style={STYLES.choiceThumb} />}
+          <span style={STYLES.choiceName}>{image.label}</span>
+        </button>
+      ))}
+    </details>)}
   </div>);
 }
 
@@ -232,7 +228,7 @@ function Answer ({ message, busy }) {
         {followOns.map(function (chip, i) {
           if (chip.kind === 'vfb') {
             var id = vfbIdFromUrl(chip.url);
-            return id === undefined ? null : <button key={i} type="button" style={STYLES.termChip} onClick={() => store.openTerm(id)}>{chip.label}</button>;
+            return id === undefined ? null : <button key={i} type="button" style={STYLES.termChip} onClick={() => store.showTerm(id, chip.label, true)}>{chip.label}</button>;
           }
           return <button key={i} type="button" style={STYLES.chip} disabled={busy} onClick={() => store.askChip(chip)}>{chip.label}</button>;
         })}
@@ -264,8 +260,11 @@ export default function ChatMessage ({ message, busy }) {
     return <div style={STYLES.note}>{message.content}{message.about && <About items={message.about} />}</div>;
   case 'action':
     return <div style={STYLES.note}>{message.content}{' '}<UndoButton message={message} /></div>;
+  case 'shown':
+    return <Shown message={message} />;
   case 'proposal':
-    return <Proposal message={message} />;
+    // Stored by an earlier version, in this browser tab.
+    return null;
   default:
     return <Answer message={message} busy={busy} />;
   }

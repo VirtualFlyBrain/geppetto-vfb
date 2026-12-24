@@ -57,12 +57,11 @@ describe('VFB Chat Tab Tests', () => {
 		await wait4selector(page, '#vfbChatInput', { visible: true, timeout: 30000 });
 	}, 60000);
 
-	it('proposes the aligned image for "show the medulla" and adds it on approval', async () => {
+	it('opens the aligned image, not the class, for "show the medulla"', async () => {
 		await say('show the medulla');
-		await waitForChat('Add to scene');
-		expect(await page.evaluate(id => window.vfbScene.snapshot().loaded.some(item => item.id === id), MEDULLA)).toBe(false);
-		await press('Add to scene');
 		await waitForItem(MEDULLA, 'visible');
+		await waitForChat('aligned to JRC2018U.');
+		expect(await page.evaluate(() => window.vfbScene.snapshot().loaded.some(item => item.id === 'FBbt_00003748'))).toBe(false);
 	}, 240000);
 
 	it('hides it, and undoes changes from the History menu', async () => {
@@ -83,6 +82,14 @@ describe('VFB Chat Tab Tests', () => {
 		expect(text).not.toContain('](');
 		expect(await page.evaluate(() => window.vfbChatRequests[0].messages.length)).toBe(1);
 	}, 60000);
+
+	it('opens the image of the term a question is about, while the service answers', async () => {
+		await say('Where is the medulla?');
+		await waitForItem(MEDULLA, 'visible');
+		expect(await page.evaluate(() => window.vfbChatRequests.length)).toBe(2);
+		await press('Undo');
+		await waitForItem(MEDULLA, 'gone');
+	}, 240000);
 
 	it('keeps the conversation when the tab is closed and opened again', async () => {
 		await page.evaluate(() => Array.from(document.getElementsByClassName('flexlayout__tab_button')).find(tab => tab.innerText.trim() === 'Chat')

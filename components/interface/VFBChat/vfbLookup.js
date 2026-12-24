@@ -69,8 +69,11 @@ var regionsOf = function (template) {
   return template ? termInfo(template).then(regionTerms).catch(() => []) : Promise.resolve([]);
 };
 
-/** The term with exactly this name: { short_form, label } or undefined. */
+/** The term with exactly this name, or this id: { short_form, label } or undefined. */
 export function findExactTerm (name, template) {
+  if (/^(?:VFB|FBbt)[a-z]*_[a-z0-9]+$/i.test(name)) {
+    return termInfo(name).then(info => info && info.Id ? { short_form: info.Id, label: info.Name || info.Id } : undefined);
+  }
   var tryName = attempt => search(attempt, true).then(docs => pickExactTerm(docs, name) || pickExactTerm(docs, attempt));
   return regionsOf(template).then(regions => pickExactTerm(regions, name) || tryName(name)).then(function (found) {
     return found === undefined && /s$/i.test(name) ? tryName(name.replace(/s$/i, '')) : found;

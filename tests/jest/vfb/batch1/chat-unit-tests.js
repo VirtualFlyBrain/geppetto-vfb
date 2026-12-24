@@ -4,7 +4,7 @@
  * hand-written markdown had missed both titled links and links inside bold.
  */
 import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, safeHref, parseInline, parseBlocks, transcriptOf, sortRows, wrapLabel, layoutGraph, formatCell, MAX_SCENE_IDS } from '../../../../components/interface/VFBChat/chatClient';
-import { parseSceneCommand, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems } from '../../../../components/interface/VFBChat/sceneIntent';
+import { parseSceneCommand, aboutSubject, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems } from '../../../../components/interface/VFBChat/sceneIntent';
 import { createSceneBridge, validateSceneActions, MAX_ADD_PER_CHANGESET } from '../../../../components/interface/utils/sceneBridge';
 
 const answer = require('../fixtures/chat-answer.json');
@@ -90,6 +90,14 @@ describe('Reading what was typed', () => {
 	it('tells questions from term names', () => {
 		['medulla', 'DA1 lPN', 'adult neuron', 'lateral horn'].forEach(text => expect(isQuestion(text)).toBe(false));
 		['what does DA1 lPN connect to', 'medulla?', 'show the medulla'].forEach(text => expect(isQuestion(text)).toBe(true));
+	});
+
+	it('finds what a question about one thing is about', () => {
+		[['what is the medulla?', 'medulla'], ["What's the lateral horn", 'lateral horn'], ['where is the medulla located?', 'medulla'], ['Tell me about DA1 lPN', 'DA1 lPN'],
+			['what does the medulla look like?', 'medulla'], ['describe the fan-shaped body', 'fan-shaped body']].forEach(([text, subject]) => expect(aboutSubject(text)).toBe(subject));
+		['which neurons are in the medulla?', 'medulla', 'compare LC12 and LC13'].forEach(text => expect(aboutSubject(text)).toBeUndefined());
+		expect(parseSceneCommand('show me where the medulla is')).toEqual({ op: 'show', subject: 'medulla' });
+		expect(parseSceneCommand('show me an image of the medulla')).toEqual({ op: 'show', subject: 'medulla' });
 	});
 
 	it('recognises questions about the scene', () => {

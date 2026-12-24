@@ -18,8 +18,11 @@ var REMOVE = new RegExp(POLITE + "(?:remove|delete|unload)\\s+(.+)$", "i");
 var UNDO = new RegExp(POLITE + "undo(?:\\s+(?:that|this|it|the last change))?$", "i");
 var PLACE = /\s+(?:in|on|to|into|onto|from|of)\s+(?:the|my|this)\s+(?:scene|viewer|view|canvas|3d\s*view(?:er)?|3d)$/i;
 
+var IMAGE_OF = /^(?:(?:the|a|an|some)\s+)?(?:3d\s+)?(?:images?|pictures?|models?|mesh(?:es)?)\s+of\s+/i;
+var WHERE_IS = /^where\s+(.+?)\s+(?:is|are)(?:\s+(?:located|found))?$/i;
+
 export function subjectOf (text) {
-  return String(text || '').trim().replace(/[.!?]+$/, '').replace(PLACE, '').replace(/^(?:the|a|an|my)\s+/i, '').trim();
+  return String(text || '').trim().replace(/[.!?]+$/, '').replace(PLACE, '').replace(IMAGE_OF, '').replace(WHERE_IS, '$1').replace(/^(?:the|a|an|my)\s+/i, '').trim();
 }
 
 /** { op: 'show' | 'hide' | 'remove' | 'undo', subject } or undefined. */
@@ -44,6 +47,19 @@ export function parseSceneCommand (text) {
   }
   var subject = subjectOf(match[1]);
   return subject === '' ? undefined : { op: op, subject: subject };
+}
+
+var ABOUT = /^(?:(?:please|can you|could you)\s+)*(?:what(?:'s|\s+is|\s+are|\s+does|\s+do)|where(?:'s|\s+is|\s+are)|tell me (?:more )?about|describe|explain)\s+(.+?)(?:\s+(?:look like|located|found|do))?$/i;
+
+/**
+ * What a question is about when it is about one thing: "medulla" for "what is
+ * the medulla?" and "where is the medulla?". Only a candidate: the caller looks
+ * it up, and "inputs of the medulla" is the name of nothing.
+ */
+export function aboutSubject (text) {
+  var line = String(text || '').trim().replace(/[.!?]+$/, '');
+  var match = line.length > 120 ? null : line.match(ABOUT);
+  return match === null ? undefined : subjectOf(match[1]) || undefined;
 }
 
 var QUESTION_START = /^(?:what|which|who|where|when|why|how|does|do|did|is|are|can|could|list|compare|find|tell|describe|explain|show|give)\b/i;

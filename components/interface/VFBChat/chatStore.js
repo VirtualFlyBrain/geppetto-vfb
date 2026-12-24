@@ -1,5 +1,5 @@
 import { chatBaseUrl, sceneForChat, createSseParser, transcriptOf } from './chatClient';
-import { parseSceneCommand, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, sceneItems, itemsNamed, imagesForTemplate } from './sceneIntent';
+import { parseSceneCommand, aboutSubject, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, sceneItems, itemsNamed, imagesForTemplate } from './sceneIntent';
 import { findExactTerm, termInfo } from './vfbLookup';
 
 /*
@@ -12,12 +12,17 @@ import { findExactTerm, termInfo } from './vfbLookup';
  * goes to the chat service. Nothing the service returns changes the scene:
  * changes come only from what the user typed or clicked, always as one change
  * set through window.vfbScene, so each can be undone.
+ *
+ * Wherever a term is opened, its image on the open template is preferred to the
+ * bare term: the medulla painted on this brain says more than the class does.
  */
 
 const STORAGE_KEY = 'vfb_chat_v1';
 const MAX_STORED = 30;
 // The service can hang while its model is overloaded; do not wait for ever.
 const GIVE_UP_MS = 300000;
+const MAX_IMAGES = 50;
+const MAX_OTHERS = 6;
 
 export function createChatStore (win) {
   var state = { messages: [], busy: false, steps: [], elapsed: 0 };
@@ -111,7 +116,7 @@ export function createChatStore (win) {
   var lookUpImages = function (id) {
     var template = (snapshot() || {}).template;
     return Promise.all([termInfo(id), template ? termInfo(template) : undefined]).then(function (infos) {
-      var found = imagesForTemplate(infos[0], infos[1], template);
+      var found = imagesForTemplate(infos[0], infos[1], template, MAX_IMAGES);
       return Object.assign(found, { info: infos[0], templateName: (infos[1] && infos[1].Name) || 'the open template' });
     });
   };
@@ -123,36 +128,56 @@ export function createChatStore (win) {
     }
   };
 
-  /* Clicked "show": the click is the go-ahead, so add the best image at once. */
-  var showTerm = function (id, label) {
+  /*
+   * Bring a term up as its image on the open template: one that is already in
+   * the scene if there is one, else the best one VFB has. Resolves with
+   * { status: 'added' | 'shown' | 'present' | 'none', changeSet, image, found }.
+   */
+  var openImage = function (id, label) {
     return lookUpImages(id).then(function (found) {
-      if (found.images.length === 0) {
+      var name = (found.info && found.info.Name) || label || id;
+      var loaded = sceneItems(snapshot());
+      var image = found.images.find(entry => loaded.some(item => item.id === entry.id));
+      if (image !== undefined) {
+        var hidden = !loaded.find(item => item.id === image.id).visible;
+        bridge().apply([{ op: 'focus', id: image.id }], { source: 'chat-info', label: '' });
+        return { status: hidden ? 'shown' : 'present', image: image, name: name, found: found, changeSet: hidden ? change([{ op: 'show', ids: [image.id] }], 'show ' + name) : undefined };
+      }
+      image = found.images[0];
+      return { status: image === undefined ? 'none' : 'added', image: image, name: name, found: found, changeSet: image === undefined ? undefined : addImages([image], name) };
+    });
+  };
+
+  var othersOf = result => result.found.images.filter(image => image.id !== result.image.id).slice(0, MAX_OTHERS);
+
+  var describeOpened = function (result) {
+    return result.status === 'added' ? 'Added ' + result.image.label + ', aligned to ' + result.found.templateName + '.'
+      : result.image.label + (result.status === 'shown' ? ' shown again.' : ' is already in the scene.');
+  };
+
+  var noImage = function (result) {
+    var others = result.found.otherTemplates.length;
+    return 'VFB has no image of ' + result.name + ' aligned to ' + result.found.templateName + (others > 0 ? ', though it has some on ' + (others === 1 ? 'another template' : others + ' other templates') : '') + ', so its Term Info was opened instead.';
+  };
+
+  /*
+   * A term was clicked: open its image, or its Term Info when it has none here.
+   * quiet is for links, where falling back to Term Info needs no comment.
+   */
+  var showTerm = function (id, label, quiet) {
+    return openImage(id, label).then(function (result) {
+      if (result.status === 'none') {
         openTerm(id);
-        push({ role: 'note', local: true, content: 'VFB has no image of ' + label + ' aligned to ' + found.templateName + ', so only its Term Info was opened.' });
-      } else {
-        var image = found.images[0];
-        push({ role: 'action', local: true, content: 'Added ' + image.label + '.', changeSet: addImages([image], label) });
+        if (!quiet) {
+          push({ role: 'note', local: true, content: noImage(result) });
+        }
+      } else if (result.changeSet !== undefined) {
+        push({ role: 'action', local: true, content: describeOpened(result), changeSet: result.changeSet });
       }
       save();
     }).catch(function () {
       openTerm(id);
     });
-  };
-
-  var toggleChoice = function (messageId, imageId) {
-    var message = state.messages.find(entry => entry.id === messageId);
-    if (message) {
-      patch(messageId, { chosen: message.chosen.indexOf(imageId) > -1 ? message.chosen.filter(id => id !== imageId) : message.chosen.concat([imageId]) });
-    }
-  };
-
-  var applyProposal = function (messageId) {
-    var message = state.messages.find(entry => entry.id === messageId);
-    var chosen = message ? message.images.filter(image => message.chosen.indexOf(image.id) > -1) : [];
-    if (chosen.length > 0) {
-      patch(messageId, { changeSet: addImages(chosen, message.term.label), stale: undefined });
-      save();
-    }
   };
 
   /* applied | undone | undefined (never applied, or from before a reload). */
@@ -308,23 +333,42 @@ export function createChatStore (win) {
     }
     begin('Looking up ' + command.subject + ' in VFB');
     return findExactTerm(command.subject, (scene || {}).template).then(function (term) {
-      return term === undefined ? undefined : lookUpImages(term.short_form).then(found => ({ term: term, found: found }));
-    }).catch(() => undefined).then(function (result) {
-      if (result === undefined) {
+      return term === undefined ? undefined : openImage(term.short_form, term.label).then(result => ({ term: term, result: result }));
+    }).catch(() => undefined).then(function (opened) {
+      if (opened === undefined) {
         // Not the name of a term, or the lookup failed: the service may do better.
         return ask(text, { userId: userId });
       }
-      var name = result.term.label;
-      var term = { id: result.term.short_form, label: name };
-      if (result.found.images.length === 0) {
-        var others = result.found.otherTemplates.length;
-        reply(userId, { role: 'proposal', term: term, images: [], chosen: [], content: 'VFB has no image of ' + name + ' aligned to ' + result.found.templateName + (others > 0 ? ', though it has some on ' + (others === 1 ? 'another template' : others + ' other templates') : '') + '.' });
+      var result = opened.result;
+      var term = { id: opened.term.short_form, label: opened.term.label };
+      if (result.status === 'none') {
+        openTerm(term.id);
+        reply(userId, { role: 'shown', term: term, others: [], content: noImage(result) });
       } else {
-        reply(userId, { role: 'proposal', term: term, images: result.found.images, chosen: [result.found.images[0].id], content: (result.found.images.length === 1 ? 'This image' : 'These images') + ' of ' + name + (result.found.images.length === 1 ? ' is' : ' are') + ' aligned to ' + result.found.templateName + '.' });
+        reply(userId, { role: 'shown', term: term, others: othersOf(result), content: describeOpened(result), changeSet: result.changeSet });
       }
       end();
       return undefined;
     });
+  };
+
+  /*
+   * "What is the medulla?" is answered by the service, but its image can be up
+   * at once. Nothing is said when the question names no term or has no image.
+   */
+  var illustrate = function (text) {
+    var subject = aboutSubject(text);
+    if (subject === undefined) {
+      return;
+    }
+    findExactTerm(subject, (snapshot() || {}).template).then(function (term) {
+      return term === undefined ? undefined : openImage(term.short_form, term.label);
+    }).then(function (result) {
+      if (result !== undefined && result.changeSet !== undefined) {
+        push({ role: 'action', local: true, content: describeOpened(result), changeSet: result.changeSet });
+        save();
+      }
+    }).catch(() => undefined);
   };
 
   /* Everything typed comes through here. */
@@ -363,6 +407,7 @@ export function createChatStore (win) {
         reply(userId, { role: 'note', content: 'That points at ' + several.length + ' items, and the chat can only answer about one at a time so far. Pick one:', about: askAbout(several) });
         return Promise.resolve();
       }
+      illustrate(text);
     }
     return ask(text, { userId: userId });
   };
@@ -400,8 +445,6 @@ export function createChatStore (win) {
     },
     openTerm: openTerm,
     showTerm: showTerm,
-    toggleChoice: toggleChoice,
-    applyProposal: applyProposal,
     changeState: changeState,
     undo: undo
   };
