@@ -33,7 +33,7 @@ export function sceneForChat (snapshot) {
   if (!snapshot || typeof snapshot !== 'object') {
     return {};
   }
-  var loaded = (snapshot.loaded || []).map(function (item) {
+  var loaded = (snapshot.loaded || []).filter(item => item.hasGeometry !== false).map(function (item) {
     return item.id;
   }).filter(function (id) {
     return typeof id === 'string' && ID_PATTERN.test(id);
@@ -44,7 +44,8 @@ export function sceneForChat (snapshot) {
   }).slice(0, MAX_SCENE_IDS);
   var ordered = (template ? [template] : []).concat(others);
   var selected = (snapshot.selected || []).filter(function (id) {
-    return ordered.indexOf(id) > -1;
+    // The template is selected whenever nothing else is; that is not a choice.
+    return ordered.indexOf(id) > -1 && id !== template;
   });
   return {
     v: 2,
@@ -124,9 +125,16 @@ export function chatQueryFromUrl (href) {
   }
 }
 
-/** True when the wording refers to a selection ("the selected neuron"). */
-export function mentionsSelection (question) {
-  return /(?:^|[^a-z])(?:selected|my selection|the selection|highlighted)(?:[^a-z]|$)/i.test(String(question || ''));
+/**
+ * The VFB query behind a count link (…/geppetto?q=<id>,<query>), so it can run
+ * in this viewer. Only a single query: a compound one (;) keeps its link.
+ */
+export function vfbQueryFromUrl (href) {
+  if (typeof href !== 'string') {
+    return undefined;
+  }
+  var match = href.match(/^https?:\/\/(?:[a-z0-9-]+\.)*virtualflybrain\.org\/[^?#]*geppetto\?(?:[^#]*&)?q=([A-Za-z0-9_]+)(?:,|%2C)([A-Za-z0-9_]+)(?:[&#]|$)/i);
+  return match && ID_PATTERN.test(match[1]) ? { id: match[1], query: match[2] } : undefined;
 }
 
 /** Only http(s) links are rendered as links. */
@@ -135,7 +143,7 @@ export function safeHref (href) {
 }
 
 /**
- * Inline markdown to tokens: { type: 'text' | 'bold' | 'code' | 'link', text, href?, title? }.
+ * Inline markdown to tokens: { type: 'text' | 'bold' | 'code' | 'link', text, href?, title?, children? }.
  * Deliberately small: links, **bold** and `code`. Anything else stays text, so
  * nothing in an answer can become markup.
  */
@@ -161,7 +169,8 @@ export function parseInline (text) {
         tokens.push({ type: 'text', text: match[1] });
       }
     } else if (match[4] !== undefined) {
-      tokens.push({ type: 'bold', text: match[4] });
+      // Names are often a link inside bold: **[name](url "title")**.
+      tokens.push({ type: 'bold', text: match[4], children: parseInline(match[4]) });
     } else {
       tokens.push({ type: 'code', text: match[5] });
     }
@@ -240,12 +249,101 @@ export function parseBlocks (markdown) {
 /** The conversation as the service takes it: user and assistant turns only. */
 export function transcriptOf (messages) {
   return (messages || []).filter(function (message) {
-    return (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string' && message.content !== '';
+    return (message.role === 'user' || message.role === 'assistant') && !message.local && !message.streaming && typeof message.content === 'string' && message.content !== '';
   }).map(function (message) {
-    var item = { role: message.role, content: message.content };
+    var item = { role: message.role, content: message.sent || message.content };
     if (Array.isArray(message.followOns) && message.followOns.length > 0) {
       item.followOns = message.followOns;
     }
     return item;
   });
+}
+
+/** Table cell as text: thousands separated, at most two decimals. */
+export function formatCell (value) {
+  if (value === undefined || value === null || value === '') {
+    return '–';
+  }
+  return typeof value === 'number' ? value.toLocaleString('en-GB', { maximumFractionDigits: 2 }) : String(value);
+}
+
+/** Rows ordered by one column; numbers before text, blanks last, ties stable. */
+export function sortRows (rows, key, descending) {
+  if (!key) {
+    return rows;
+  }
+  var valueOf = row => key === 'name' ? row.name : (row.cells || {})[key];
+  return rows.map((row, index) => ({ row: row, index: index, value: valueOf(row) })).sort(function (a, b) {
+    var blankA = a.value === undefined || a.value === null || a.value === '';
+    var blankB = b.value === undefined || b.value === null || b.value === '';
+    if (blankA || blankB) {
+      return blankA === blankB ? a.index - b.index : (blankA ? 1 : -1);
+    }
+    var order = typeof a.value === 'number' && typeof b.value === 'number'
+      ? a.value - b.value
+      : String(a.value).localeCompare(String(b.value), 'en', { numeric: true });
+    return (descending ? -order : order) || a.index - b.index;
+  }).map(entry => entry.row);
+}
+
+/** Words of a label over at most maxLines lines, the last one cut with an ellipsis. */
+export function wrapLabel (label, maxChars, maxLines) {
+  var lines = [''];
+  String(label || '').split(/\s+/).filter(Boolean).forEach(function (word) {
+    var last = lines[lines.length - 1];
+    if (last !== '' && (last + ' ' + word).length > maxChars) {
+      lines.push(word);
+    } else {
+      lines[lines.length - 1] = last === '' ? word : last + ' ' + word;
+    }
+  });
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    lines[maxLines - 1] = lines[maxLines - 1].slice(0, maxChars - 1) + '…';
+  }
+  return lines;
+}
+
+/**
+ * Column layout for a service graph: what only sends on the left, what only
+ * receives on the right, the rest in the middle. Edges that name a missing
+ * node are dropped. Returns { width, height, nodes, edges } in user units.
+ */
+export function layoutGraph (graph, options) {
+  var settings = Object.assign({ width: 440, row: 46, box: 128, max: 24 }, options);
+  var nodes = ((graph && graph.nodes) || []).filter(node => node && node.id !== undefined).slice(0, settings.max);
+  var known = {};
+  nodes.forEach(function (node) {
+    known[String(node.id)] = { out: 0, in: 0 };
+  });
+  var edges = ((graph && graph.edges) || []).filter(edge => edge && known[String(edge.source)] && known[String(edge.target)] && edge.source !== edge.target);
+  edges.forEach(function (edge) {
+    known[String(edge.source)].out++;
+    known[String(edge.target)].in++;
+  });
+  var columns = [[], [], []];
+  nodes.forEach(function (node) {
+    var degree = known[String(node.id)];
+    columns[degree.out > 0 && degree.in === 0 ? 0 : (degree.in > 0 && degree.out === 0 ? 2 : 1)].push(node);
+  });
+  columns = columns.filter(column => column.length > 0);
+  var tallest = Math.max.apply(null, columns.map(column => column.length).concat([1]));
+  var height = tallest * settings.row;
+  var placed = {};
+  columns.forEach(function (column, c) {
+    var x = columns.length === 1 ? settings.width / 2 : settings.box / 2 + c * (settings.width - settings.box) / (columns.length - 1);
+    column.forEach(function (node, r) {
+      placed[String(node.id)] = { id: String(node.id), label: node.label || String(node.id), x: x, y: (r + 0.5) * height / column.length };
+    });
+  });
+  var heaviest = Math.max.apply(null, edges.map(edge => Number(edge.weight) || 0).concat([1]));
+  return {
+    width: settings.width,
+    height: height,
+    box: settings.box,
+    nodes: Object.keys(placed).map(id => placed[id]),
+    edges: edges.map(function (edge) {
+      return { source: placed[String(edge.source)], target: placed[String(edge.target)], label: edge.label, weight: Number(edge.weight) || 0, width: 1 + 4 * (Number(edge.weight) || 0) / heaviest };
+    })
+  };
 }

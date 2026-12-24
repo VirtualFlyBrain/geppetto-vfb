@@ -30,6 +30,8 @@ import VFBGraph from './interface/VFBGraph/VFBGraph';
 import VFBCircuitBrowser from './interface/VFBCircuitBrowser/VFBCircuitBrowser';
 import VFBNeuroglassViewer from './interface/VFBNeuroglass/VFBNeuroglassViewer';
 import VFBChat from './interface/VFBChat/VFBChat';
+import VFBSearchAssist from './interface/VFBChat/VFBSearchAssist';
+import { configureLookup } from './interface/VFBChat/vfbLookup';
 import VFBOrientationGizmo from './interface/VFBOrientationGizmo/VFBOrientationGizmo';
 import VFBNeuroglassButton from './interface/VFBNeuroglassButton/VFBNeuroglassButton';
 import { connect } from "react-redux";
@@ -161,6 +163,10 @@ class VFBMain extends React.Component {
       }
     });
     this.datasourceConfiguration = require('./configuration/VFBMain/searchConfiguration').datasourceConfiguration;
+    configureLookup(this.datasourceConfiguration.url);
+    // The normal search, plus queries and an answer when the text is a question.
+    this.getSearchResults = (...args) => this.searchAssistReference.getResults(...args);
+    this.openChat = this.openChat.bind(this);
 
     this.queryResultsColMeta = require('./configuration/VFBMain/queryBuilderConfiguration').queryResultsColMeta;
     this.queryResultsColumns = require('./configuration/VFBMain/queryBuilderConfiguration').queryResultsColumns;
@@ -1147,8 +1153,20 @@ class VFBMain extends React.Component {
       setStartView(canonicalView(click.parameters[0]) === defaultView ? undefined : canonicalView(click.parameters[0]));
       break;
     case 'historyMenuInjector':
-      var historyList = [];
-      for (var i = 0; window.historyWidgetCapability.vfbterminfowidget.length > i; i++) {
+      // Changes made through window.vfbScene come first: choosing one undoes it.
+      var historyList = (window.vfbScene ? window.vfbScene.history() : [])
+        .filter(entry => !entry.undone && entry.label !== '')
+        .reverse()
+        .slice(0, 5)
+        .map(entry => ({
+          label: "Undo: " + entry.label,
+          icon: "fa fa-undo",
+          action: {
+            handlerAction: "undoSceneChange",
+            value: [entry.id]
+          }
+        }));
+      for (var i = 0; (window.historyWidgetCapability?.vfbterminfowidget || []).length > i; i++) {
         historyList.push(
           {
             label: window.historyWidgetCapability.vfbterminfowidget[i].label,
@@ -1161,6 +1179,9 @@ class VFBMain extends React.Component {
         );
       }
       return historyList;
+    case 'undoSceneChange':
+      window.vfbScene.undo(click.value[0]);
+      break;
     case 'triggerSetTermInfo':
       this.handlerInstanceUpdate(click.value[0]);
       break;
@@ -1209,6 +1230,52 @@ class VFBMain extends React.Component {
     default:
       console.log("Menu action not mapped, it is " + click);
     }
+  }
+
+  /* Bring the Chat tab to the front, adding it to the layout if it is not there. */
+  openChat () {
+    this.refs.searchRef.openSearch(false);
+    if (this.findTabNode("vfbChat") === undefined) {
+      this.menuHandler({ handlerAction: "UIElementHandler", parameters: ["chatVisible"] });
+    } else {
+      this.restoreUIComponent("vfbChat");
+      this.setActiveTab("vfbChat");
+    }
+  }
+
+  /*
+   * Run one VFB query on a term and show its results here. Returns false when
+   * the query is not one this viewer knows, so the caller can fall back to a link.
+   */
+  runQueryInPlace (termId, queryType) {
+    var builder = this.refs.querybuilderRef;
+    var query = Model[queryType];
+    if (!builder || query === undefined || typeof query.getId !== "function") {
+      return false;
+    }
+    safeGa('vfb.send', 'pageview', (window.location.pathname + '?q=' + termId + ',' + queryType));
+    builder.open();
+    builder.switchView(false, false);
+    builder.clearAllQueryItems();
+    builder.clearErrorMessage();
+    $("body").css("cursor", "progress");
+    var settled = false;
+    setTimeout(function () {
+      if (!settled) {
+        builder.setErrorMessage("Fetching results — this can take a moment for complex queries.", "info");
+      }
+    }, 10000);
+    window.vfbResolveAndPrepQuery(builder.props.model, termId, queryType, function (targetId, previewCount) {
+      builder.addQueryItem({ term: "", id: targetId, queryObj: query, skipCount: true, previewCount: previewCount }, function () {
+        settled = true;
+        builder.props.model.counting = false;
+        // The preview count is only a hint: always run it and let the rows decide.
+        builder.runQuery({ force: true });
+        builder.open();
+        $("body").css("cursor", "default");
+      });
+    });
+    return true;
   }
 
   tutorialHandler () {
@@ -1744,7 +1811,7 @@ class VFBMain extends React.Component {
       this.UIElementsVisibility[component] = node.isVisible();
       let _height = node.getRect().height;
       let _width = node.getRect().width;
-      return (<div className="flexChildContainer" style={{ position : "fixed", overflow : "hidden", height: _height, width: _width }}>
+      return (<div className="flexChildContainer" style={{ position : "fixed", overflow : "hidden", height: _height, width: _width - 8 }}>
         <VFBChat ref={ref => this.chatReference = ref} />
       </div>);
     }
@@ -2055,6 +2122,8 @@ class VFBMain extends React.Component {
       this.handlerInstanceUpdate(meta);
       this.props.setTermInfo(meta, true);
     }.bind(this);
+
+    window.vfbRunQuery = this.runQueryInPlace.bind(this);
 
     // window.vfbScene: snapshot / apply / undo over the scene (see sceneBridge.js).
     installSceneBridge(this);
@@ -3050,10 +3119,15 @@ class VFBMain extends React.Component {
           showClose={true} />
 
         <Search ref="searchRef"
-          datasource="SOLR"
+          datasource="CUSTOM"
+          customDatasourceHandler={this.getSearchResults}
           searchStyle={this.searchStyle}
           searchConfiguration={this.searchConfiguration}
           datasourceConfiguration={this.datasourceConfiguration} />
+
+        <VFBSearchAssist ref={ref => this.searchAssistReference = ref}
+          closeSearch={() => this.refs.searchRef.openSearch(false)}
+          openChat={this.openChat} />
 
         <VFBDownloadContents ref="downloadContentsRef" open={false} />
 

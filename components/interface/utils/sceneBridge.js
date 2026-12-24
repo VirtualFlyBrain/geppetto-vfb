@@ -358,7 +358,9 @@ export function createSceneBridge (env) {
     if (target === undefined) {
       return { ok: false, errors: ['nothing to undo'] };
     }
-    runAll(target.inverse);
+    // Focus last: it rewrites the URL, which must no longer list what was removed.
+    var isFocus = action => action.op === 'focus';
+    runAll(target.inverse.filter(action => !isFocus(action)).concat(target.inverse.filter(isFocus)));
     target.undone = true;
     notify('undone', target);
     return { ok: true, changeSet: target.id };
