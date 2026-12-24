@@ -113,4 +113,18 @@ describe('VFB Chat Tab Tests', () => {
 		await page.waitForFunction(() => document.getElementById('paperFilters') === null, { timeout: 5000 });
 		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0 && document.getElementsByClassName('searchResult')[0].innerText.startsWith('medulla (FBbt_00003748)'), { timeout: 60000 });
 	}, 180000);
+
+	it('reads several words that match nothing as a question, but not several that do', async () => {
+		const search = async text => {
+			await page.click(ST.SPOT_LIGHT_SEARCH_INPUT_SELECTOR, { clickCount: 3 });
+			await page.keyboard.press('Backspace');
+			await page.keyboard.type(text);
+		};
+		await search('lateral horn');
+		await page.waitForFunction(() => Array.from(document.getElementsByClassName('searchResult')).some(result => result.innerText.includes('lateral horn')), { timeout: 60000 });
+		expect(await page.evaluate(() => document.getElementById('vfbSearchAssist'))).toBeNull();
+		await search('medulla downstream partners');
+		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
+		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0, { timeout: 60000 });
+	}, 180000);
 });

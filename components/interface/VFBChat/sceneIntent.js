@@ -70,6 +70,11 @@ export function isQuestion (text) {
   return /\?$/.test(line) || (QUESTION_START.test(line) && line.split(/\s+/).length >= 3) || parseSceneCommand(line) !== undefined;
 }
 
+/** More than one word, so with no match in the search it is worth reading as a question. */
+export function isMultiword (text) {
+  return String(text || '').trim().split(/\s+/).length > 1;
+}
+
 var FILLER = /^(?:a|an|the|of|to|in|on|at|by|for|from|with|and|or|me|my|i|you|it|its|this|that|these|those|what|which|who|where|when|why|how|does|do|did|is|are|was|were|can|could|have|has|there|any|all|list|compare|find|tell|describe|explain|show|give|about|vfb|please)$/i;
 
 /** The words of a question worth searching for. */

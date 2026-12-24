@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { createPortal } from 'react-dom';
 import { getResultsSOLR } from '@geppettoengine/geppetto-ui/search/datasources/SOLRclient';
-import { isQuestion, parseSceneCommand, suggestedQueries } from './sceneIntent';
+import { isQuestion, isMultiword, parseSceneCommand, suggestedQueries } from './sceneIntent';
 import { findExactTerm, findNamedTerm, termInfo } from './vfbLookup';
 import { chatBaseUrl, formatCell } from './chatClient';
 import { chatStore } from './chatStore';
@@ -11,7 +11,8 @@ import STYLES from './chatStyles';
 /*
  * What the search box adds when the text reads as a question: queries VFB can
  * run for the term it names, and an answer from the chat service. The normal
- * results stay below. Typing the name of a term changes nothing.
+ * results stay below. Typing the name of a term changes nothing. Several words
+ * that match no term are taken for a question too ("medulla inputs").
  *
  * geppetto-ui's Search has no slot for this, so the panel is drawn into its
  * container, which also keeps its click-outside handler from closing it. The
@@ -21,12 +22,18 @@ const PAUSE_MS = 400;
 const RESULTS_GAP = 14;
 const COMMAND_LABELS = { show: 'Show it', hide: 'Hide it', remove: 'Remove it', undo: 'Undo' };
 
+// Is the user filtering? Leaving out deprecated terms is the default.
+function hasFilters (configuration) {
+  var clauses = (configuration && configuration.query_settings && configuration.query_settings.fq) || [];
+  return clauses.some(clause => /^(?:NOT )?facets_annotation:/.test(clause) && !/Deprecated/.test(clause));
+}
+
 export default class VFBSearchAssist extends Component {
 
   constructor (props) {
     super(props);
     this.store = chatStore();
-    this.state = { text: '', term: undefined, queries: [], host: undefined, askedId: undefined, chat: this.store.getState() };
+    this.state = { text: '', term: undefined, queries: [], assumed: false, filtered: false, host: undefined, askedId: undefined, chat: this.store.getState() };
     this.request = 0;
     this.panelRef = React.createRef();
     this.getResults = this.getResults.bind(this);
@@ -88,7 +95,7 @@ export default class VFBSearchAssist extends Component {
   }
 
   isOpen () {
-    return this.state.host !== undefined && this.state.host.isConnected && isQuestion(this.state.text);
+    return this.state.host !== undefined && this.state.host.isConnected && (isQuestion(this.state.text) || this.state.assumed);
   }
 
   // A node of ours inside the search box, made again each time the box opens.
@@ -110,37 +117,63 @@ export default class VFBSearchAssist extends Component {
   /*
    * The search box's data source. A question is searched for by the term it
    * names, because the whole sentence matches nothing; anything else goes
-   * through untouched.
+   * through untouched, unless it is several words and nothing matches them.
    */
   getResults (text, returnResults, sorter, queryNumber, configuration) {
-    var search = value => getResultsSOLR(value, (status, data, ignored, number) => {
+    var request = ++this.request;
+    var give = (status, data, number) => {
       returnResults(status, data, text, number);
       setTimeout(() => this.makeRoom(), 0);
-    }, sorter, queryNumber, configuration);
-    var request = ++this.request;
+    };
+    var search = value => getResultsSOLR(value, (status, data, ignored, number) => give(status, data, number), sorter, queryNumber, configuration);
     clearTimeout(this.timer);
     var fresh = this.state.host === undefined || !this.state.host.isConnected;
-    this.setState({ text: text, host: this.hostNode(), askedId: fresh ? undefined : this.state.askedId });
-    if (!isQuestion(text)) {
+    // Several words keep the panel as it is until the search has answered, so it does not flicker.
+    var several = isMultiword(text);
+    this.setState({ text: text, host: this.hostNode(), askedId: fresh ? undefined : this.state.askedId, assumed: several && !fresh && this.state.assumed, filtered: hasFilters(configuration) });
+    if (isQuestion(text)) {
+      this.setState({ assumed: false });
+      this.timer = setTimeout(() => this.lookUp(text, request, search), PAUSE_MS);
+      return;
+    }
+    if (!several) {
       this.setState({ term: undefined, queries: [] });
       search(text);
       return;
     }
-    this.timer = setTimeout(() => {
-      var command = parseSceneCommand(text);
-      (command && command.subject ? findExactTerm(command.subject, window.templateID).then(term => term || findNamedTerm(text, window.templateID)) : findNamedTerm(text, window.templateID)).catch(() => undefined).then(term => {
-        if (request !== this.request) {
-          return undefined;
+    getResultsSOLR(text, (status, data, ignored, number) => {
+      if (request !== this.request) {
+        return;
+      }
+      give(status, data, number);
+      /*
+       * Ask the list on screen, not the data: the search box also drops hits
+       * (deprecated, filtered out), and keeps its old list after an error.
+       */
+      if (status !== 'OK' || document.getElementsByClassName('searchResult').length === 0) {
+        this.setState({ assumed: true });
+        this.timer = setTimeout(() => this.lookUp(text, request, search), PAUSE_MS);
+      } else {
+        this.setState({ assumed: false, term: undefined, queries: [] });
+      }
+    }, sorter, queryNumber, configuration);
+  }
+
+  /* Find the term a question names, show its results and offer its queries. */
+  lookUp (text, request, search) {
+    var command = parseSceneCommand(text);
+    return (command && command.subject ? findExactTerm(command.subject, window.templateID).then(term => term || findNamedTerm(text, window.templateID)) : findNamedTerm(text, window.templateID)).catch(() => undefined).then(term => {
+      if (request !== this.request) {
+        return undefined;
+      }
+      search(term === undefined ? text.replace(/[?!]/g, '') : term.label);
+      this.setState({ term: term, queries: [] });
+      return term === undefined ? undefined : termInfo(term.short_form).then(info => {
+        if (request === this.request) {
+          this.setState({ queries: suggestedQueries(info, text, 4) });
         }
-        search(term === undefined ? text.replace(/[?!]/g, '') : term.label);
-        this.setState({ term: term, queries: [] });
-        return term === undefined ? undefined : termInfo(term.short_form).then(info => {
-          if (request === this.request) {
-            this.setState({ queries: suggestedQueries(info, text, 4) });
-          }
-        }).catch(() => undefined);
-      });
-    }, PAUSE_MS);
+      }).catch(() => undefined);
+    });
   }
 
   onKeyDown (event) {
@@ -177,8 +210,9 @@ export default class VFBSearchAssist extends Component {
     var command = parseSceneCommand(state.text);
     return createPortal(
       <div id="vfbSearchAssist" ref={this.panelRef} style={STYLES.assist}>
+        {state.assumed && !asked && <div style={STYLES.hint}>Nothing matches these words as a name, so they are read as a question.{state.filtered ? ' Your filters may also be hiding matches.' : ''}</div>}
         {state.queries.length > 0 && (<div>
-          <div style={Object.assign({}, STYLES.label, { marginTop: 0 })}>Queries for {state.term.label}</div>
+          <div style={Object.assign({}, STYLES.label, { marginTop: state.assumed && !asked ? 6 : 0 })}>Queries for {state.term.label}</div>
           <div style={STYLES.chips}>
             {state.queries.map(query => (<button key={query.query} type="button" style={STYLES.termChip} onClick={() => this.run(query)}>
               {query.label}{query.count > 0 ? ' (' + formatCell(query.count) + ')' : ''}
