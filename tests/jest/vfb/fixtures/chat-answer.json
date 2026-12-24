@@ -1,0 +1,471 @@
+{
+ "response": "When ranked by mean synaptic weight per connected pair to avoid bias from large neuron classes, the strongest specific downstream partners of [adult antennal lobe projection neuron DA1 lPN](https://www.virtualflybrain.org/reports/FBbt_00067363 \"Open adult antennal lobe projection neuron DA1 lPN in Virtual Fly Brain\") are:\n\n* **[adult antennal lobe local neuron v2LN30](https://www.virtualflybrain.org/reports/FBbt_20003756 \"Open adult antennal lobe local neuron v2LN30 in Virtual Fly Brain\")** (65.4 synapses per connected pair; connected in 77% of individuals)\n* **[adult antennal lobe projection neuron DA1 vPN](https://www.virtualflybrain.org/reports/FBbt_00067372 \"Open adult antennal lobe projection neuron DA1 vPN in Virtual Fly Brain\")** (40.2 synapses per connected pair; connected in 98% of individuals)\n* **[antennal lobe AST-associated neuron 1](https://www.virtualflybrain.org/reports/FBbt_00047928 \"Open antennal lobe AST-associated neuron 1 in Virtual Fly Brain\")** (29.5 synapses per connected pair; connected in 75% of individuals)\n* **[adult multiglomerular antennal lobe projection neuron type 55 vPN](https://www.virtualflybrain.org/reports/FBbt_20003832 \"Open adult multiglomerular antennal lobe projection neuron type 55 vPN in Virtual Fly Brain\")** (28.5 synapses per connected pair; connected in 77% of individuals)\n* **[adult continuous antennal lobe local neuron](https://www.virtualflybrain.org/reports/FBbt_00049644 \"Open adult continuous antennal lobe local neuron in Virtual Fly Brain\")** (28.3 synapses per connected pair; connected in 77% of individuals)\n* **[adult fruitless aSP-f (male) neuron](https://www.virtualflybrain.org/reports/FBbt_00110599 \"Open adult fruitless aSP-f (male) neuron in Virtual Fly Brain\")** (27.4 synapses per connected pair; connected in 20% of individuals)\n* **[adult local interneuron of the ventral ALv2 neuroblast](https://www.virtualflybrain.org/reports/FBbt_00007393 \"Open adult local interneuron of the ventral ALv2 neuroblast in Virtual Fly Brain\")** (24.9 synapses per connected pair; connected in 85% of individuals)\n* **[adult fruitless aSP-k (male) neuron](https://www.virtualflybrain.org/reports/FBbt_00110607 \"Open adult fruitless aSP-k (male) neuron in Virtual Fly Brain\")** (23.1 synapses per connected pair; connected in 20% of individuals)\n\nVFB records also show connectivity to itself (8.5 synapses per connected pair). While VFB holds [940](https://v3.virtualflybrain.org/org.geppetto.frontend/geppetto?q=FBbt_00067363,DownstreamClassConnectivity \"Run in VFB: Downstream connectivity classes for DA1_lPN\") downstream connectivity classes in total, ranking by total synaptic weight places broad superclasses (such as [adult neuron](https://www.virtualflybrain.org/reports/FBbt_00047095 \"Open adult neuron in Virtual Fly Brain\") or [adult interneuron](https://www.virtualflybrain.org/reports/FBbt_00052046 \"Open adult interneuron in Virtual Fly Brain\")) at the top rather than specific partner types.",
+ "images": [],
+ "graphs": [
+  {
+   "type": "basic_graph",
+   "version": 1,
+   "title": "Downstream partners of adult antennal lobe projection neuron DA1 lPN (top 8 by synapses per connected pair)",
+   "directed": true,
+   "layout": "radial",
+   "nodes": [
+    {
+     "id": "FBbt_00067363",
+     "label": "adult antennal lobe projection neuron DA1 lPN",
+     "group": "queried class",
+     "color": null,
+     "size": 2.4
+    },
+    {
+     "id": "FBbt_20003756",
+     "label": "adult antennal lobe local neuron v2LN30",
+     "group": "downstream partner",
+     "color": null,
+     "size": 3
+    },
+    {
+     "id": "FBbt_00067372",
+     "label": "adult antennal lobe projection neuron DA1 vPN",
+     "group": "downstream partner",
+     "color": null,
+     "size": 2.23
+    },
+    {
+     "id": "FBbt_00047928",
+     "label": "antennal lobe AST-associated neuron 1",
+     "group": "downstream partner",
+     "color": null,
+     "size": 1.9
+    },
+    {
+     "id": "FBbt_20003832",
+     "label": "adult multiglomerular antennal lobe projection neuron type 55 vPN",
+     "group": "downstream partner",
+     "color": null,
+     "size": 1.87
+    },
+    {
+     "id": "FBbt_00049644",
+     "label": "adult continuous antennal lobe local neuron",
+     "group": "downstream partner",
+     "color": null,
+     "size": 1.87
+    },
+    {
+     "id": "FBbt_00110599",
+     "label": "adult fruitless aSP-f (male) neuron",
+     "group": "downstream partner",
+     "color": null,
+     "size": 1.84
+    },
+    {
+     "id": "FBbt_00007393",
+     "label": "adult local interneuron of the ventral ALv2 neuroblast",
+     "group": "downstream partner",
+     "color": null,
+     "size": 1.76
+    },
+    {
+     "id": "FBbt_00110607",
+     "label": "adult fruitless aSP-k (male) neuron",
+     "group": "downstream partner",
+     "color": null,
+     "size": 1.71
+    }
+   ],
+   "edges": [
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_20003756",
+     "label": "65.4 per pair",
+     "weight": 65.4
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_00067372",
+     "label": "40.2 per pair",
+     "weight": 40.2
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_00047928",
+     "label": "29.5 per pair",
+     "weight": 29.5
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_20003832",
+     "label": "28.5 per pair",
+     "weight": 28.5
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_00049644",
+     "label": "28.3 per pair",
+     "weight": 28.3
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_00110599",
+     "label": "27.4 per pair",
+     "weight": 27.4
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_00007393",
+     "label": "24.9 per pair",
+     "weight": 24.9
+    },
+    {
+     "source": "FBbt_00067363",
+     "target": "FBbt_00110607",
+     "label": "23.1 per pair",
+     "weight": 23.1
+    }
+   ]
+  }
+ ],
+ "tables": [
+  {
+   "kind": "partners",
+   "title": "Downstream partner classes of adult antennal lobe projection neuron DA1 lPN",
+   "subtitle": "ranked by synapses per connected pair; click a column to re-sort",
+   "direction": "downstream",
+   "termId": "FBbt_00067363",
+   "termLabel": "adult antennal lobe projection neuron DA1 lPN",
+   "count": 940,
+   "countKind": "exact",
+   "countNoun": "partner classes",
+   "sortKey": "avgWeight",
+   "columns": [
+    {
+     "key": "avgWeight",
+     "label": "Synapses per connected pair",
+     "align": "right",
+     "hint": "total synaptic weight ÷ connected pairs — the ranking column; it does not grow with class size"
+    },
+    {
+     "key": "percentConnected",
+     "label": "% connected",
+     "align": "right",
+     "hint": "share of the presynaptic class's individuals that make the connection"
+    },
+    {
+     "key": "pairwise",
+     "label": "Connected pairs",
+     "align": "right",
+     "hint": "individual neuron pairs with at least one synapse"
+    },
+    {
+     "key": "totalWeight",
+     "label": "Total synapses",
+     "align": "right",
+     "hint": "summed synaptic weight across all pairs — grows with class size, so broad classes lead on it"
+    }
+   ],
+   "queryUrl": "https://v3.virtualflybrain.org/org.geppetto.frontend/geppetto?q=FBbt_00067363,DownstreamClassConnectivity",
+   "rows": [
+    {
+     "name": "adult antennal lobe local neuron v2LN30",
+     "id": "FBbt_20003756",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_20003756",
+     "tags": [],
+     "cells": {
+      "avgWeight": 65.4,
+      "percentConnected": 77,
+      "pairwise": 50,
+      "totalWeight": 3270
+     }
+    },
+    {
+     "name": "adult antennal lobe projection neuron DA1 vPN",
+     "id": "FBbt_00067372",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00067372",
+     "tags": [],
+     "cells": {
+      "avgWeight": 40.2,
+      "percentConnected": 98,
+      "pairwise": 64,
+      "totalWeight": 2574
+     }
+    },
+    {
+     "name": "antennal lobe AST-associated neuron 1",
+     "id": "FBbt_00047928",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00047928",
+     "tags": [
+      "also listed as antennal lobe AST-associated neuron"
+     ],
+     "cells": {
+      "avgWeight": 29.5,
+      "percentConnected": 75,
+      "pairwise": 60,
+      "totalWeight": 1769
+     }
+    },
+    {
+     "name": "adult multiglomerular antennal lobe projection neuron type 55 vPN",
+     "id": "FBbt_20003832",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_20003832",
+     "tags": [],
+     "cells": {
+      "avgWeight": 28.5,
+      "percentConnected": 77,
+      "pairwise": 50,
+      "totalWeight": 1426
+     }
+    },
+    {
+     "name": "adult continuous antennal lobe local neuron",
+     "id": "FBbt_00049644",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00049644",
+     "tags": [],
+     "cells": {
+      "avgWeight": 28.3,
+      "percentConnected": 77,
+      "pairwise": 139,
+      "totalWeight": 3937
+     }
+    },
+    {
+     "name": "adult fruitless aSP-f (male) neuron",
+     "id": "FBbt_00110599",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00110599",
+     "tags": [
+      "also listed as adult fruitless aSP-f neuron, DPLl3 anterior hemilineage neuron"
+     ],
+     "cells": {
+      "avgWeight": 27.4,
+      "percentConnected": 20,
+      "pairwise": 114,
+      "totalWeight": 3127
+     }
+    },
+    {
+     "name": "adult local interneuron of the ventral ALv2 neuroblast",
+     "id": "FBbt_00007393",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00007393",
+     "tags": [
+      "also listed as adult ALv2 lineage neuron, BAla2 lineage neuron"
+     ],
+     "cells": {
+      "avgWeight": 24.9,
+      "percentConnected": 85,
+      "pairwise": 161,
+      "totalWeight": 4007
+     }
+    },
+    {
+     "name": "adult fruitless aSP-k (male) neuron",
+     "id": "FBbt_00110607",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00110607",
+     "tags": [
+      "also listed as adult fruitless aSP-k neuron"
+     ],
+     "cells": {
+      "avgWeight": 23.1,
+      "percentConnected": 20,
+      "pairwise": 134,
+      "totalWeight": 3098
+     }
+    },
+    {
+     "name": "adult neuron",
+     "id": "FBbt_00047095",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00047095",
+     "tags": [
+      "roll-up class",
+      "also listed as neuron"
+     ],
+     "cells": {
+      "avgWeight": 9.87,
+      "percentConnected": 100,
+      "pairwise": 11986,
+      "totalWeight": 118329
+     }
+    },
+    {
+     "name": "adult CNS neuron",
+     "id": "FBbt_00059274",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00059274",
+     "tags": [
+      "roll-up class",
+      "also listed as CNS neuron"
+     ],
+     "cells": {
+      "avgWeight": 10,
+      "percentConnected": 100,
+      "pairwise": 11731,
+      "totalWeight": 117492
+     }
+    },
+    {
+     "name": "adult interneuron",
+     "id": "FBbt_00052046",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00052046",
+     "tags": [
+      "roll-up class",
+      "also listed as interneuron"
+     ],
+     "cells": {
+      "avgWeight": 9.87,
+      "percentConnected": 98,
+      "pairwise": 11024,
+      "totalWeight": 108800
+     }
+    },
+    {
+     "name": "adult antennal lobe projection neuron DA1 lPN",
+     "id": "FBbt_00067363",
+     "reportUrl": "https://www.virtualflybrain.org/reports/FBbt_00067363",
+     "tags": [
+      "self-connection",
+      "also listed as adult fruitless aDT-e neuron"
+     ],
+     "cells": {
+      "avgWeight": 8.47,
+      "percentConnected": 80,
+      "pairwise": 230,
+      "totalWeight": 1949
+     }
+    }
+   ]
+  },
+  {
+   "title": "List all available images of DA1_lPN",
+   "queryType": "ListAllAvailableImages",
+   "termId": "FBbt_00067363",
+   "termLabel": "adult antennal lobe projection neuron DA1 lPN",
+   "count": 65,
+   "countKind": "exact",
+   "countCap": 1000,
+   "sortCount": 65,
+   "queryUrl": "https://v3.virtualflybrain.org/org.geppetto.frontend/geppetto?q=FBbt_00067363,ListAllAvailableImages",
+   "rows": [
+    {
+     "name": "DA1_lPN_L (MaleCNS:12314)",
+     "id": "VFB_jrmc37ha",
+     "reportUrl": "https://www.virtualflybrain.org/reports/VFB_jrmc37ha",
+     "thumbnail": "https://www.virtualflybrain.org/data/VFB/i/jrmc/37ha/VFB_00101567/thumbnail.png",
+     "tags": [
+      "secondary_neuron",
+      "lineage_ALl1_BAlc",
+      "Olfactory_system",
+      "Adult",
+      "Cholinergic"
+     ]
+    },
+    {
+     "name": "DA1_lPN_R (MaleCNS:11780)",
+     "id": "VFB_jrmc37h8",
+     "reportUrl": "https://www.virtualflybrain.org/reports/VFB_jrmc37h8",
+     "thumbnail": "https://www.virtualflybrain.org/data/VFB/i/jrmc/37h8/VFB_00101567/thumbnail.png",
+     "tags": [
+      "secondary_neuron",
+      "lineage_ALl1_BAlc",
+      "Adult",
+      "Olfactory_system",
+      "Cholinergic"
+     ]
+    },
+    {
+     "name": "DA1_lPN_R (MaleCNS:12122)",
+     "id": "VFB_jrmc37h6",
+     "reportUrl": "https://www.virtualflybrain.org/reports/VFB_jrmc37h6",
+     "thumbnail": "https://www.virtualflybrain.org/data/VFB/i/jrmc/37h6/VFB_00101567/thumbnail.png",
+     "tags": [
+      "secondary_neuron",
+      "lineage_ALl1_BAlc",
+      "Adult",
+      "Olfactory_system",
+      "Cholinergic"
+     ]
+    },
+    {
+     "name": "DA1_lPN_R (MaleCNS:12340)",
+     "id": "VFB_jrmc37h7",
+     "reportUrl": "https://www.virtualflybrain.org/reports/VFB_jrmc37h7",
+     "thumbnail": "https://www.virtualflybrain.org/data/VFB/i/jrmc/37h7/VFB_00101567/thumbnail.png",
+     "tags": [
+      "secondary_neuron",
+      "lineage_ALl1_BAlc",
+      "Olfactory_system",
+      "Adult",
+      "Cholinergic"
+     ]
+    },
+    {
+     "name": "DA1_lPN_R (MaleCNS:13064)",
+     "id": "VFB_jrmc37h9",
+     "reportUrl": "https://www.virtualflybrain.org/reports/VFB_jrmc37h9",
+     "thumbnail": "https://www.virtualflybrain.org/data/VFB/i/jrmc/37h9/VFB_00101567/thumbnail.png",
+     "tags": [
+      "secondary_neuron",
+      "lineage_ALl1_BAlc",
+      "Olfactory_system",
+      "Adult",
+      "Cholinergic"
+     ]
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "kind": "vfb",
+   "label": "adult antennal lobe projection neuron DA1 lPN",
+   "url": "https://www.virtualflybrain.org/reports/FBbt_00067363",
+   "id": "FBbt_00067363",
+   "superseded": null,
+   "title": "Open adult antennal lobe projection neuron DA1 lPN term info in Virtual Fly Brain (new tab)"
+  }
+ ],
+ "terms": [
+  {
+   "name": "DA1 lPN",
+   "id": "FBbt_00067363",
+   "label": "adult antennal lobe projection neuron DA1 lPN",
+   "superseded": null
+  }
+ ],
+ "followOns": [
+  {
+   "kind": "ask",
+   "label": "What connects to the adult antennal lobe projection neuron DA1 lPN upstream? (425)",
+   "query": "What connects to the adult antennal lobe projection neuron DA1 lPN upstream?",
+   "title": "Ask VFB: What connects to the adult antennal lobe projection neuron DA1 lPN upstream?",
+   "id": "FBbt_00067363",
+   "query_type": "UpstreamClassConnectivity"
+  },
+  {
+   "kind": "ask",
+   "label": "Which images of adult antennal lobe projection neuron DA1 lPN does VFB have? (65)",
+   "query": "Which images of adult antennal lobe projection neuron DA1 lPN does VFB have?",
+   "title": "Ask VFB: Which images of adult antennal lobe projection neuron DA1 lPN does VFB have?",
+   "id": "FBbt_00067363",
+   "query_type": "ListAllAvailableImages"
+  },
+  {
+   "kind": "ask",
+   "label": "Which driver lines label the adult antennal lobe projection neuron DA1 lPN? (15)",
+   "query": "Which driver lines label the adult antennal lobe projection neuron DA1 lPN?",
+   "title": "Ask VFB: Which driver lines label the adult antennal lobe projection neuron DA1 lPN?",
+   "id": "FBbt_00067363",
+   "query_type": "TransgeneExpressionHere"
+  },
+  {
+   "kind": "ask",
+   "label": "What single-cell transcriptomic clusters are there for adult antennal lobe projection neuron DA1 lPN? (6)",
+   "query": "What single-cell transcriptomic clusters are there for adult antennal lobe projection neuron DA1 lPN?",
+   "title": "Ask VFB: What single-cell transcriptomic clusters are there for adult antennal lobe projection neuron DA1 lPN?",
+   "id": "FBbt_00067363",
+   "query_type": "anatScRNAseqQuery"
+  },
+  {
+   "kind": "vfb",
+   "label": "Open adult antennal lobe projection neuron DA1 lPN in VFB",
+   "url": "https://www.virtualflybrain.org/reports/FBbt_00067363",
+   "title": "Open adult antennal lobe projection neuron DA1 lPN in Virtual Fly Brain (new tab)"
+  }
+ ]
+}
