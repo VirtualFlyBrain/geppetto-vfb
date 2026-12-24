@@ -150,7 +150,7 @@ export default class VFBSearchAssist extends Component {
     // One search per pause in the typing, not one per letter: each takes a second or more.
     this.timer = setTimeout(() => {
       if (question) {
-        this.lookUp(text, request, search);
+        this.lookUp(text, this.findTerm(text), () => request === this.request, search);
       } else if (several) {
         this.searchWords(text, request, search);
       } else {
@@ -162,10 +162,11 @@ export default class VFBSearchAssist extends Component {
   /*
    * Two searches at once: a quick one for words that start with the text, which
    * is on screen in half the time, and the site's full one, whose further hits
-   * go below. settled(rows) is called with the rows after each answer; its
-   * second argument says whether more may come.
+   * go below. settled(rows, moreToCome, takeBack) is called after each answer.
+   * A later search takes the list over; takeBack() puts this one's rows back.
    */
   search (value, request, give, settled, sorter, configuration) {
+    var mine = this.listOwner = {};
     var rows = [];
     var shown = 0;
     var full = false;
@@ -181,18 +182,28 @@ export default class VFBSearchAssist extends Component {
       var before = rows.length;
       rows = mergeResults(rows, found);
       // Leave the list alone if what is drawn of it stays the same.
-      if (rows.length > before && before < PAGE || last && rows.length === 0) {
+      var changed = rows.length > before && before < PAGE || last && rows.length === 0;
+      var draw = () => {
         show(Math.max(PAGE, shown));
+        this.showMore = () => rows.length > shown && show(shown + PAGE);
+      };
+      if (mine === this.listOwner) {
+        if (changed) {
+          draw();
+        }
+        this.showMore = () => rows.length > shown && show(shown + PAGE);
       }
-      this.showMore = () => rows.length > shown && show(shown + PAGE);
       if (settled) {
-        settled(rows, !last);
+        settled(rows, !last, () => {
+          this.listOwner = mine;
+          draw();
+        });
       }
     };
     var quick = quickQuery(value);
     if (quick !== '') {
       var settings = Object.assign({}, configuration.query_settings, { q: quick, rows: String(PAGE) });
-      getResultsSOLR(value, (status, data) => status === 'OK' && data.length > 0 && receive(data, false), sorter, 0, Object.assign({}, configuration, { query_settings: settings }));
+      getResultsSOLR(value, (status, data) => status === 'OK' && receive(data, false), sorter, 0, Object.assign({}, configuration, { query_settings: settings }));
     }
     getResultsSOLR(value, (status, data) => receive(status === 'OK' ? data : [], true), sorter, 0, configuration);
   }
@@ -205,11 +216,16 @@ export default class VFBSearchAssist extends Component {
     }
   }
 
-  /* Several words: a name if the list then shows a good match, else a question. */
+  /*
+   * Several words: a name if the list then shows a good match, else a question.
+   * The term is looked up meanwhile, in case it is a question.
+   */
   searchWords (text, request, search) {
-    var decided = false;
-    search(text, (rows, moreToCome) => {
-      if (decided) {
+    var linking = hasLinkingWord(text);
+    var finding = this.findTerm(text, linking);
+    var outcome;
+    search(text, (rows, moreToCome, takeBack) => {
+      if (outcome === 'name') {
         return;
       }
       /*
@@ -217,29 +233,48 @@ export default class VFBSearchAssist extends Component {
        * hits (deprecated, filtered out). With a linking word ("neurons in
        * medulla") a loose match is not enough.
        */
-      var visible = document.getElementsByClassName('searchResult').length > 0;
-      if (visible && (!hasLinkingWord(text) || rows.some(row => nameContains(row.label, text)))) {
-        decided = true;
+      var good = linking ? rows.some(row => nameContains(row.label, text)) : rows.length > 0 && document.getElementsByClassName('searchResult').length > 0;
+      if (good) {
+        if (outcome === 'question') {
+          // The full search found the name after all. An answer being read stays.
+          if (this.state.askedId !== undefined) {
+            return;
+          }
+          takeBack();
+        }
+        outcome = 'name';
         this.setState({ assumed: false, term: undefined, queries: [] });
-      } else if (!moreToCome) {
-        decided = true;
+      } else if (outcome === undefined && (linking || !moreToCome)) {
+        // The quick search finds a whole phrase, so with a linking word its answer will do.
+        outcome = 'question';
         this.setState({ assumed: true });
-        this.lookUp(text, request, search);
+        this.lookUp(text, finding, () => request === this.request && outcome === 'question', search);
       }
     });
   }
 
-  /* Find the term a question names, show its results and offer its queries. */
-  lookUp (text, request, search) {
+  /* The term a question names, or undefined. withInfo fetches its Term Info ahead. */
+  findTerm (text, withInfo) {
     var command = parseSceneCommand(text);
-    return (command && command.subject ? findExactTerm(command.subject, window.templateID).then(term => term || findNamedTerm(text, window.templateID)) : findNamedTerm(text, window.templateID)).catch(() => undefined).then(term => {
-      if (request !== this.request) {
+    var named = () => findNamedTerm(text, window.templateID);
+    return (command && command.subject ? findExactTerm(command.subject, window.templateID).then(term => term || named()) : named()).catch(() => undefined).then(term => {
+      if (term !== undefined && withInfo) {
+        termInfo(term.short_form).catch(() => undefined);
+      }
+      return term;
+    });
+  }
+
+  /* Show the results of the term a question names, and offer its queries. */
+  lookUp (text, finding, wanted, search) {
+    return finding.then(term => {
+      if (!wanted()) {
         return undefined;
       }
       search(term === undefined ? text.replace(/[?!]/g, '') : term.label);
       this.setState({ term: term, queries: [] });
       return term === undefined ? undefined : termInfo(term.short_form).then(info => {
-        if (request === this.request) {
+        if (wanted()) {
           this.setState({ queries: suggestedQueries(info, text, 4) });
         }
       }).catch(() => undefined);

@@ -131,6 +131,9 @@ describe('VFB Chat Tab Tests', () => {
 		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
 		await search('lateral horn');
 		await page.waitForFunction(() => document.getElementById('vfbSearchAssist') === null, { timeout: 60000 });
+		// Only the full search looks inside words, so this turns back into a name.
+		await search('ortex of lateral horn');
+		await page.waitForFunction(() => document.getElementById('vfbSearchAssist') === null && Array.from(document.getElementsByClassName('searchResult')).some(result => result.innerText.includes('cortex of lateral horn')), { timeout: 60000 });
 		await search('medulla downstream partners');
 		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
 		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0, { timeout: 60000 });

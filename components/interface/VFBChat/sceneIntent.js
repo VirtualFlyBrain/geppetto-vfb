@@ -117,7 +117,7 @@ var namesOf = function (doc) {
 
 /** The whole phrase, as typed so far, is in this name. */
 export function nameContains (name, text) {
-  return normal(name).indexOf(normal(text).trimEnd()) > -1;
+  return normal(name).indexOf(normal(text).trim()) > -1;
 }
 
 /**
