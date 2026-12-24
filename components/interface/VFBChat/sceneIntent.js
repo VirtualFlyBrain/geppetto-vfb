@@ -120,6 +120,23 @@ export function nameContains (name, text) {
   return normal(name).indexOf(normal(text).trimEnd()) > -1;
 }
 
+/**
+ * A search for words that start with what was typed. The site's full search
+ * looks inside words as well (*dulla*), which takes the server far longer.
+ */
+export function quickQuery (text) {
+  // Escape what the query parser reads as syntax.
+  return String(text || '').replace(/([+\-!(){}[\]^"~*?:\\/&|])/g, ' ').trim().split(/\s+/).filter(word => word !== '')
+    .map(word => '(' + word + ' OR ' + word + '*)').join(' AND ');
+}
+
+/** Rows of a second list that are new go below the first, which stays as it is. */
+export function mergeResults (first, second) {
+  var key = row => row.short_form + ' ' + row.label;
+  var seen = new Set(first.map(key));
+  return first.concat(second.filter(row => !seen.has(key(row))));
+}
+
 /** The search hit whose label or synonym is exactly this name (or its plural). */
 export function pickExactTerm (docs, name) {
   var wanted = normal(name).trim();

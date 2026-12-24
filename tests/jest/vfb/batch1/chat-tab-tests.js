@@ -149,5 +149,14 @@ describe('VFB Chat Tab Tests', () => {
 		// A slow test machine may pause long enough for one or two more.
 		expect(requests.length).toBeGreaterThan(0);
 		expect(requests.length).toBeLessThan(6);
+		// A page of rows is drawn; scrolling to the end draws more, and the first stays put.
+		const first = await page.evaluate(() => document.getElementsByClassName('searchResult')[0].innerText);
+		expect(await page.evaluate(() => document.getElementsByClassName('searchResult').length)).toBe(100);
+		await page.evaluate(() => {
+			const list = document.getElementById('paperResults');
+			list.scrollTop = list.scrollHeight;
+		});
+		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 100, { timeout: 30000 });
+		expect(await page.evaluate(() => document.getElementsByClassName('searchResult')[0].innerText)).toBe(first);
 	}, 90000);
 });

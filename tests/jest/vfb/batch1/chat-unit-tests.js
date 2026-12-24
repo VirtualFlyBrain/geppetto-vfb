@@ -4,7 +4,7 @@
  * hand-written markdown had missed both titled links and links inside bold.
  */
 import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, safeHref, parseInline, parseBlocks, transcriptOf, sortRows, wrapLabel, layoutGraph, formatCell, MAX_SCENE_IDS } from '../../../../components/interface/VFBChat/chatClient';
-import { parseSceneCommand, aboutSubject, hasLinkingWord, nameContains, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems } from '../../../../components/interface/VFBChat/sceneIntent';
+import { parseSceneCommand, aboutSubject, hasLinkingWord, nameContains, quickQuery, mergeResults, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems } from '../../../../components/interface/VFBChat/sceneIntent';
 import { createSceneBridge, validateSceneActions, MAX_ADD_PER_CHANGESET } from '../../../../components/interface/utils/sceneBridge';
 
 const answer = require('../fixtures/chat-answer.json');
@@ -108,6 +108,14 @@ describe('Reading what was typed', () => {
 		const docs = [{ short_form: 'FBbt_1', label: 'neuron' }, { short_form: 'FBbt_2', label: 'lobula' }];
 		expect(pickNamedTerm(docs, 'neurons in the lobula').short_form).toBe('FBbt_2');
 		expect(pickNamedTerm(docs, 'what is a neuron').short_form).toBe('FBbt_1');
+	});
+
+	it('searches quickly by the start of words, and adds later results below', () => {
+		expect(quickQuery('fan-sha')).toBe('(fan OR fan*) AND (sha OR sha*)');
+		expect(quickQuery(' LC12 (FlyEM-HB:1)')).toBe('(LC12 OR LC12*) AND (FlyEM OR FlyEM*) AND (HB OR HB*) AND (1 OR 1*)');
+		expect(quickQuery('?!')).toBe('');
+		const row = (id, label) => ({ short_form: id, label: label });
+		expect(mergeResults([row('b', 'B'), row('a', 'A')], [row('a', 'A'), row('a', 'Alias (A)'), row('c', 'C')]).map(item => item.label)).toEqual(['B', 'A', 'Alias (A)', 'C']);
 	});
 
 	it('recognises questions about the scene', () => {

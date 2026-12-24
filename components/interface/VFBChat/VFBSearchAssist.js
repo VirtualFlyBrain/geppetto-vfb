@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { createPortal } from 'react-dom';
 import { getResultsSOLR } from '@geppettoengine/geppetto-ui/search/datasources/SOLRclient';
-import { isQuestion, isMultiword, hasLinkingWord, nameContains, parseSceneCommand, suggestedQueries } from './sceneIntent';
+import { isQuestion, isMultiword, hasLinkingWord, nameContains, quickQuery, mergeResults, parseSceneCommand, suggestedQueries } from './sceneIntent';
 import { findExactTerm, findNamedTerm, termInfo } from './vfbLookup';
 import { chatBaseUrl, formatCell } from './chatClient';
 import { chatStore } from './chatStore';
@@ -20,6 +20,8 @@ import STYLES from './chatStyles';
  * search calls getResults for every keystroke; that is how this hears the text.
  */
 const PAUSE_MS = 300;
+// Rows drawn at a time, and asked for by the quick search. Drawing 1,500 took a second.
+const PAGE = 100;
 const RESULTS_GAP = 14;
 const COMMAND_LABELS = { show: 'Show it', hide: 'Hide it', remove: 'Remove it', undo: 'Undo' };
 
@@ -36,6 +38,7 @@ export default class VFBSearchAssist extends Component {
     this.store = chatStore();
     this.state = { text: '', term: undefined, queries: [], assumed: false, filtered: false, host: undefined, askedId: undefined, chat: this.store.getState() };
     this.request = 0;
+    this.onScroll = this.onScroll.bind(this);
     this.panelRef = React.createRef();
     this.getResults = this.getResults.bind(this);
     this.onKeyDown = this.onKeyDown.bind(this);
@@ -48,6 +51,8 @@ export default class VFBSearchAssist extends Component {
     // Capture: the search box's own handlers must not see an Enter that asks.
     document.addEventListener('keydown', this.onKeyDown, true);
     document.addEventListener('click', this.afterClick);
+    // Capture: scrolling does not bubble.
+    document.addEventListener('scroll', this.onScroll, true);
   }
 
   componentDidUpdate () {
@@ -77,6 +82,7 @@ export default class VFBSearchAssist extends Component {
     clearTimeout(this.timer);
     document.removeEventListener('keydown', this.onKeyDown, true);
     document.removeEventListener('click', this.afterClick);
+    document.removeEventListener('scroll', this.onScroll, true);
   }
 
   /* The normal results start below the panel, wherever it ends. */
@@ -122,11 +128,12 @@ export default class VFBSearchAssist extends Component {
    */
   getResults (text, returnResults, sorter, queryNumber, configuration) {
     var request = ++this.request;
-    var give = (status, data, number) => {
-      returnResults(status, data, text, number);
+    var give = rows => {
+      returnResults('OK', rows, text, queryNumber);
       setTimeout(() => this.makeRoom(), 0);
     };
-    var search = value => getResultsSOLR(value, (status, data, ignored, number) => give(status, data, number), sorter, queryNumber, configuration);
+    var search = (value, settled) => this.search(value, request, give, settled, sorter, configuration);
+    this.showMore = undefined;
     clearTimeout(this.timer);
     var fresh = this.state.host === undefined || !this.state.host.isConnected;
     var question = isQuestion(text);
@@ -137,7 +144,7 @@ export default class VFBSearchAssist extends Component {
       this.setState({ term: undefined, queries: [] });
     }
     if (text.trim() === '') {
-      give('OK', [], queryNumber);
+      give([]);
       return;
     }
     // One search per pause in the typing, not one per letter: each takes a second or more.
@@ -145,33 +152,81 @@ export default class VFBSearchAssist extends Component {
       if (question) {
         this.lookUp(text, request, search);
       } else if (several) {
-        this.searchWords(text, request, search, give, sorter, queryNumber, configuration);
+        this.searchWords(text, request, search);
       } else {
         search(text);
       }
     }, PAUSE_MS);
   }
 
-  /* Several words: a name if the list then shows a good match, else a question. */
-  searchWords (text, request, search, give, sorter, queryNumber, configuration) {
-    getResultsSOLR(text, (status, data, ignored, number) => {
-      if (request !== this.request) {
+  /*
+   * Two searches at once: a quick one for words that start with the text, which
+   * is on screen in half the time, and the site's full one, whose further hits
+   * go below. settled(rows) is called with the rows after each answer; its
+   * second argument says whether more may come.
+   */
+  search (value, request, give, settled, sorter, configuration) {
+    var rows = [];
+    var shown = 0;
+    var full = false;
+    var show = count => {
+      shown = count;
+      give(rows.slice(0, count));
+    };
+    var receive = (found, last) => {
+      if (request !== this.request || (full && !last)) {
         return;
       }
-      give(status, data, number);
+      full = last;
+      var before = rows.length;
+      rows = mergeResults(rows, found);
+      // Leave the list alone if what is drawn of it stays the same.
+      if (rows.length > before && before < PAGE || last && rows.length === 0) {
+        show(Math.max(PAGE, shown));
+      }
+      this.showMore = () => rows.length > shown && show(shown + PAGE);
+      if (settled) {
+        settled(rows, !last);
+      }
+    };
+    var quick = quickQuery(value);
+    if (quick !== '') {
+      var settings = Object.assign({}, configuration.query_settings, { q: quick, rows: String(PAGE) });
+      getResultsSOLR(value, (status, data) => status === 'OK' && data.length > 0 && receive(data, false), sorter, 0, Object.assign({}, configuration, { query_settings: settings }));
+    }
+    getResultsSOLR(value, (status, data) => receive(status === 'OK' ? data : [], true), sorter, 0, configuration);
+  }
+
+  /* The rest of the results, a page at a time. */
+  onScroll (event) {
+    var list = event.target;
+    if (this.showMore && list && list.id === 'paperResults' && list.scrollTop + list.clientHeight > list.scrollHeight - 400) {
+      this.showMore();
+    }
+  }
+
+  /* Several words: a name if the list then shows a good match, else a question. */
+  searchWords (text, request, search) {
+    var decided = false;
+    search(text, (rows, moreToCome) => {
+      if (decided) {
+        return;
+      }
       /*
-       * Ask the list on screen, not the data: the search box also drops hits
-       * (deprecated, filtered out), and keeps its old list after an error.
-       * With a linking word ("neurons in medulla") a loose match is not enough.
+       * Ask the list on screen, not only the data: the search box also drops
+       * hits (deprecated, filtered out). With a linking word ("neurons in
+       * medulla") a loose match is not enough.
        */
-      var results = Array.from(document.getElementsByClassName('searchResult'));
-      if (status !== 'OK' || results.length === 0 || hasLinkingWord(text) && !results.some(result => nameContains(result.textContent, text))) {
+      var visible = document.getElementsByClassName('searchResult').length > 0;
+      if (visible && (!hasLinkingWord(text) || rows.some(row => nameContains(row.label, text)))) {
+        decided = true;
+        this.setState({ assumed: false, term: undefined, queries: [] });
+      } else if (!moreToCome) {
+        decided = true;
         this.setState({ assumed: true });
         this.lookUp(text, request, search);
-      } else {
-        this.setState({ assumed: false, term: undefined, queries: [] });
       }
-    }, sorter, queryNumber, configuration);
+    });
   }
 
   /* Find the term a question names, show its results and offer its queries. */
