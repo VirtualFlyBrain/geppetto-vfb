@@ -123,6 +123,14 @@ describe('VFB Chat Tab Tests', () => {
 		await search('lateral horn');
 		await page.waitForFunction(() => Array.from(document.getElementsByClassName('searchResult')).some(result => result.innerText.includes('lateral horn')), { timeout: 60000 });
 		expect(await page.evaluate(() => document.getElementById('vfbSearchAssist'))).toBeNull();
+		await search('LC14 to medulla');
+		await page.waitForFunction(() => Array.from(document.getElementsByClassName('searchResult')).some(result => result.innerText.includes('LC14 to medulla')), { timeout: 60000 });
+		expect(await page.evaluate(() => document.getElementById('vfbSearchAssist'))).toBeNull();
+		// One loose match in VFB, but no name with the phrase in it.
+		await search('neurons in medulla');
+		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
+		await search('lateral horn');
+		await page.waitForFunction(() => document.getElementById('vfbSearchAssist') === null, { timeout: 60000 });
 		await search('medulla downstream partners');
 		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for medulla'), { timeout: 60000 });
 		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0, { timeout: 60000 });

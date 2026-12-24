@@ -4,7 +4,7 @@
  * hand-written markdown had missed both titled links and links inside bold.
  */
 import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, safeHref, parseInline, parseBlocks, transcriptOf, sortRows, wrapLabel, layoutGraph, formatCell, MAX_SCENE_IDS } from '../../../../components/interface/VFBChat/chatClient';
-import { parseSceneCommand, aboutSubject, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems } from '../../../../components/interface/VFBChat/sceneIntent';
+import { parseSceneCommand, aboutSubject, hasLinkingWord, nameContains, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems } from '../../../../components/interface/VFBChat/sceneIntent';
 import { createSceneBridge, validateSceneActions, MAX_ADD_PER_CHANGESET } from '../../../../components/interface/utils/sceneBridge';
 
 const answer = require('../fixtures/chat-answer.json');
@@ -98,6 +98,16 @@ describe('Reading what was typed', () => {
 		['which neurons are in the medulla?', 'medulla', 'compare LC12 and LC13'].forEach(text => expect(aboutSubject(text)).toBeUndefined());
 		expect(parseSceneCommand('show me where the medulla is')).toEqual({ op: 'show', subject: 'medulla' });
 		expect(parseSceneCommand('show me an image of the medulla')).toEqual({ op: 'show', subject: 'medulla' });
+	});
+
+	it('knows words that ask from words in a name', () => {
+		['neurons in medulla', 'DA1 lPN partners', 'inputs to medulla', 'LC14 to medulla'].forEach(text => expect(hasLinkingWord(text)).toBe(true));
+		['lateral horn', 'neurons in', 'mushroom body output neuron', 'Ito et al 2014', 'medulla'].forEach(text => expect(hasLinkingWord(text)).toBe(false));
+		expect(nameContains('LC14 to medulla (adult contralateral medulla LC14 neuron)', 'lc14 to med')).toBe(true);
+		expect(nameContains('larval s-LNv Pdf neuron (FBbt_1)', 'neurons in medulla')).toBe(false);
+		const docs = [{ short_form: 'FBbt_1', label: 'neuron' }, { short_form: 'FBbt_2', label: 'lobula' }];
+		expect(pickNamedTerm(docs, 'neurons in the lobula').short_form).toBe('FBbt_2');
+		expect(pickNamedTerm(docs, 'what is a neuron').short_form).toBe('FBbt_1');
 	});
 
 	it('recognises questions about the scene', () => {

@@ -1,7 +1,7 @@
 import React, { Component } from 'react';
 import { createPortal } from 'react-dom';
 import { getResultsSOLR } from '@geppettoengine/geppetto-ui/search/datasources/SOLRclient';
-import { isQuestion, isMultiword, parseSceneCommand, suggestedQueries } from './sceneIntent';
+import { isQuestion, isMultiword, hasLinkingWord, nameContains, parseSceneCommand, suggestedQueries } from './sceneIntent';
 import { findExactTerm, findNamedTerm, termInfo } from './vfbLookup';
 import { chatBaseUrl, formatCell } from './chatClient';
 import { chatStore } from './chatStore';
@@ -12,7 +12,8 @@ import STYLES from './chatStyles';
  * What the search box adds when the text reads as a question: queries VFB can
  * run for the term it names, and an answer from the chat service. The normal
  * results stay below. Typing the name of a term changes nothing. Several words
- * that match no term are taken for a question too ("medulla inputs").
+ * that match no term are taken for a question too ("medulla inputs"), and so are
+ * words like "in" when no name has the whole phrase ("neurons in medulla").
  *
  * geppetto-ui's Search has no slot for this, so the panel is drawn into its
  * container, which also keeps its click-outside handler from closing it. The
@@ -149,8 +150,10 @@ export default class VFBSearchAssist extends Component {
       /*
        * Ask the list on screen, not the data: the search box also drops hits
        * (deprecated, filtered out), and keeps its old list after an error.
+       * With a linking word ("neurons in medulla") a loose match is not enough.
        */
-      if (status !== 'OK' || document.getElementsByClassName('searchResult').length === 0) {
+      var results = Array.from(document.getElementsByClassName('searchResult'));
+      if (status !== 'OK' || results.length === 0 || hasLinkingWord(text) && !results.some(result => nameContains(result.textContent, text))) {
         this.setState({ assumed: true });
         this.timer = setTimeout(() => this.lookUp(text, request, search), PAUSE_MS);
       } else {

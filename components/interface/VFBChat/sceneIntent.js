@@ -75,6 +75,19 @@ export function isMultiword (text) {
   return String(text || '').trim().split(/\s+/).length > 1;
 }
 
+var LINKING = /^(?:in|into|inside|within|to|from|with|without|between|near|through|via|of|on|at|by|for|and|or|that|which|are|is|has|have|upstream|downstream|inputs|outputs|partners|connects?|connected|connecting|projects|projecting|expressing|expressed)$/i;
+
+/**
+ * Words that ask rather than name: "neurons in medulla", "DA1 lPN partners".
+ * Names use some of them too ("LC14 to medulla"), so the caller has to check
+ * that no result has the whole phrase. A last word counts only if it cannot be
+ * the start of something still being typed.
+ */
+export function hasLinkingWord (text) {
+  var words = String(text || '').trim().replace(/[?!.,]+$/, '').split(/\s+/);
+  return words.some((word, index) => LINKING.test(word) && (index < words.length - 1 || index > 0 && /^(?:upstream|downstream|inputs|outputs|partners)$/i.test(word)));
+}
+
 var FILLER = /^(?:a|an|the|of|to|in|on|at|by|for|from|with|and|or|me|my|i|you|it|its|this|that|these|those|what|which|who|where|when|why|how|does|do|did|is|are|was|were|can|could|have|has|there|any|all|list|compare|find|tell|describe|explain|show|give|about|vfb|please)$/i;
 
 /** The words of a question worth searching for. */
@@ -102,6 +115,11 @@ var namesOf = function (doc) {
   });
 };
 
+/** The whole phrase, as typed so far, is in this name. */
+export function nameContains (name, text) {
+  return normal(name).indexOf(normal(text).trimEnd()) > -1;
+}
+
 /** The search hit whose label or synonym is exactly this name (or its plural). */
 export function pickExactTerm (docs, name) {
   var wanted = normal(name).trim();
@@ -121,6 +139,9 @@ export function pickExactTerm (docs, name) {
   return byLabel || bySynonym;
 }
 
+// Names of nearly everything: "neurons in the lobula" is about the lobula.
+var GENERIC = /^(?:neurons?|cells?|images?|regions?|neuropils?|glia|brains?|nervous systems?|synapses?|adults?|larvae?|classe?s?)$/i;
+
 /** The search hit with the longest name that appears whole in the question. */
 export function pickNamedTerm (docs, question) {
   var text = normal(question);
@@ -133,9 +154,10 @@ export function pickNamedTerm (docs, question) {
     namesOf(doc).forEach(function (name) {
       // One and two letter synonyms ("ME", "AL") match ordinary words.
       variants(name).forEach(function (form) {
-        if (form.length > 2 && !FILLER.test(form) && text.indexOf(' ' + form + ' ') > -1 && form.length > bestLength) {
+        var length = GENERIC.test(form) ? 1 : form.length;
+        if (form.length > 2 && !FILLER.test(form) && text.indexOf(' ' + form + ' ') > -1 && length > bestLength) {
           best = doc;
-          bestLength = form.length;
+          bestLength = length;
         }
       });
     });
