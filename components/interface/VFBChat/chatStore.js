@@ -1,6 +1,6 @@
 import { chatBaseUrl, sceneForChat, createSseParser, transcriptOf } from './chatClient';
-import { parseSceneCommand, aboutSubject, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, sceneItems, itemsNamed, imagesForTemplate } from './sceneIntent';
-import { findExactTerm, termInfo } from './vfbLookup';
+import { parseSceneCommand, parseSceneCommands, commandBeforeQuestion, subjectsOf, isPronoun, aboutSubject, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, sceneItems, itemsNamed, imagesForTemplate } from './sceneIntent';
+import { findExactTerm, findMisspelt, listedImages, termInfo } from './vfbLookup';
 
 /*
  * The conversation, kept outside React so that closing the Chat tab does not
@@ -19,8 +19,12 @@ import { findExactTerm, termInfo } from './vfbLookup';
 
 const STORAGE_KEY = 'vfb_chat_v1';
 const MAX_STORED = 30;
-// The service can hang while its model is overloaded; do not wait for ever.
-const GIVE_UP_MS = 300000;
+/*
+ * The service can hang while its model is overloaded; do not wait for ever.
+ * Good answers have taken seven minutes on a busy day.
+ */
+const GIVE_UP_MS = 600000;
+const ARRIVE_MS = 20000;
 const MAX_IMAGES = 50;
 const MAX_OTHERS = 6;
 
@@ -33,6 +37,10 @@ export function createChatStore (win) {
   var timer;
   // What each image was added for, so "hide the medulla" finds "ME on JRC2018Unisex".
   var labels = {};
+  // What "it" is: the term last shown or answered about.
+  var lastTerm;
+  // Images asked for that may still be loading.
+  var arriving = [];
 
   var set = function (change) {
     state = Object.assign({}, state, change);
@@ -109,6 +117,7 @@ export function createChatStore (win) {
     images.forEach(function (image) {
       labels[image.id] = label;
     });
+    arriving = arriving.concat(images.map(image => image.id));
     return change([{ op: 'add', ids: images.map(image => image.id) }, { op: 'focus', ids: [images[0].id] }], 'add ' + label);
   };
 
@@ -117,8 +126,30 @@ export function createChatStore (win) {
     var template = (snapshot() || {}).template;
     return Promise.all([termInfo(id), template ? termInfo(template) : undefined]).then(function (infos) {
       var found = imagesForTemplate(infos[0], infos[1], template, MAX_IMAGES);
-      return Object.assign(found, { info: infos[0], templateName: (infos[1] && infos[1].Name) || 'the open template' });
+      Object.assign(found, { info: infos[0], templateName: (infos[1] && infos[1].Name) || 'the open template' });
+      var all = ((infos[0] && infos[0].Queries) || []).find(query => query.query === 'ListAllAvailableImages');
+      found.total = all ? all.count : 0;
+      if (found.images.length > 0 || !template || infos[0].IsIndividual || !(found.total > 0)) {
+        return found;
+      }
+      return listedImages(id, template).then(images => Object.assign(found, { images: images }));
     });
+  };
+
+  /* Resolves once what was just added is in the scene: "make it red" comes quickly. */
+  var allArrived = function () {
+    var started = Date.now();
+    var check = function (resolve) {
+      var here = sceneItems(snapshot()).map(item => item.id);
+      arriving = arriving.filter(id => here.indexOf(id) === -1);
+      if (arriving.length === 0 || Date.now() - started > ARRIVE_MS) {
+        arriving = [];
+        resolve();
+      } else {
+        setTimeout(() => check(resolve), 250);
+      }
+    };
+    return new Promise(check);
   };
 
   /* Open a term's page in Term Info. Not a scene change worth undoing. */
@@ -136,6 +167,7 @@ export function createChatStore (win) {
   var openImage = function (id, label) {
     return lookUpImages(id).then(function (found) {
       var name = (found.info && found.info.Name) || label || id;
+      lastTerm = { id: id, label: name };
       var loaded = sceneItems(snapshot());
       var image = found.images.find(entry => loaded.some(item => item.id === entry.id));
       if (image !== undefined) {
@@ -151,13 +183,16 @@ export function createChatStore (win) {
   var othersOf = result => result.found.images.filter(image => image.id !== result.image.id).slice(0, MAX_OTHERS);
 
   var describeOpened = function (result) {
-    return result.status === 'added' ? 'Added ' + result.image.label + ', aligned to ' + result.found.templateName + '.'
+    // One neuron of a type is an example, and there may be thousands more.
+    var example = result.found.info && !result.found.info.IsIndividual && !result.image.painted
+      ? ', an example of ' + result.name + (result.found.total > 1 ? ' (VFB has ' + result.found.total.toLocaleString('en-GB') + ' images in all)' : '') : '';
+    return result.status === 'added' ? 'Added ' + result.image.label + example + ', aligned to ' + result.found.templateName + '.'
       : result.image.label + (result.status === 'shown' ? ' shown again.' : ' is already in the scene.');
   };
 
   var noImage = function (result) {
     var others = result.found.otherTemplates.length;
-    return 'VFB has no image of ' + result.name + ' aligned to ' + result.found.templateName + (others > 0 ? ', though it has some on ' + (others === 1 ? 'another template' : others + ' other templates') : '') + ', so its Term Info was opened instead.';
+    return 'No image of ' + result.name + ' aligned to ' + result.found.templateName + ' was found' + (others > 0 ? ', though VFB has some on ' + (others === 1 ? 'another template' : others + ' other templates') : '') + ', so its Term Info was opened instead.';
   };
 
   /*
@@ -187,6 +222,7 @@ export function createChatStore (win) {
   };
 
   var undo = function (changeSet) {
+    arriving = [];
     return bridge() ? bridge().undo(changeSet) : { ok: false };
   };
 
@@ -229,6 +265,9 @@ export function createChatStore (win) {
           fields[key] = Array.isArray(data[key]) ? data[key] : [];
         });
         answer(fields);
+        if (fields.terms.length > 0 && fields.terms[0].id) {
+          lastTerm = { id: fields.terms[0].id, label: fields.terms[0].label || fields.terms[0].name };
+        }
       } else if (name === 'error') {
         done = true;
         errorText = String(data.message || 'The chat service reported an error.');
@@ -274,7 +313,7 @@ export function createChatStore (win) {
       }
     }).catch(function (error) {
       if (timedOut) {
-        errorText = 'The chat service did not answer within five minutes. It may be overloaded; please try again later.';
+        errorText = 'The chat service did not answer within ten minutes. It may be overloaded; please try again later.';
       } else if (!error || error.name !== 'AbortError') {
         errorText = 'The chat service could not be reached. Please try again in a moment.';
       }
@@ -304,52 +343,191 @@ export function createChatStore (win) {
 
   var askAbout = items => items.slice(0, 12).map(item => ({ id: item.id, label: 'What is ' + (item.name || item.id) + '?' }));
 
-  var runCommand = function (command, text, userId) {
+  var DONE = { hide: 'Hid ', remove: 'Removed ', select: 'Selected ', zoom: 'Zoomed to ', colour: 'Recoloured ' };
+
+  var namesList = items => items.map(item => item.name || item.id).join(', ');
+
+  /* The scene items a command is about. */
+  var targetsOf = function (scene, command) {
+    var subject = command.subject;
+    if (isPronoun(subject)) {
+      var selected = sceneItems(scene, true);
+      return selected.length > 0 || lastTerm === undefined ? selected
+        : sceneItems(scene).filter(item => item.id === lastTerm.id || labels[item.id] === lastTerm.label);
+    }
+    var whole = itemsNamed(scene, subject, labels);
+    if (whole.length > 0 || command.op === 'show') {
+      return whole;
+    }
+    // "hide the medulla and the lobula": all of them, or none.
+    var parts = subjectsOf(subject).map(part => itemsNamed(scene, part, labels));
+    if (parts.length > 1 && parts.every(found => found.length > 0)) {
+      return parts.reduce((all, found) => all.concat(found.filter(item => all.indexOf(item) === -1)), []);
+    }
+    // The template is no item, but it can be hidden and shown.
+    var template = ((scene || {}).loaded || []).filter(item => item.template);
+    return /^(?:template|template brain|background|brain|outline)$/i.test(subject) && ['hide', 'colour', 'zoom'].indexOf(command.op) > -1 ? template : [];
+  };
+
+  /*
+   * A command on what is already in the scene. Returns false when it names
+   * nothing there and the service should have a go at the text.
+   */
+  var changeItems = function (command, userId) {
     var scene = snapshot();
     if (command.op === 'undo') {
       var last = bridge() ? bridge().history().filter(entry => !entry.undone && entry.label !== '').pop() : undefined;
       var undone = last !== undefined && undo(last.id).ok;
       reply(userId, { role: 'note', content: undone ? 'Undone: ' + last.label + '.' : 'There is no change to undo.' });
-      return undefined;
+      return true;
     }
-    var named = itemsNamed(scene, command.subject, labels);
+    if (command.op === 'tab') {
+      bridge().apply([{ op: 'tab', tab: command.tab }], { source: 'chat-info', label: '' });
+      reply(userId, { role: 'note', content: 'Opened ' + command.subject + '.' });
+      return true;
+    }
+    if (command.op === 'clear') {
+      var all = sceneItems(scene).map(item => item.id);
+      var cleared = all.length > 0 ? change([{ op: 'remove', ids: all }], 'clear the scene') : undefined;
+      reply(userId, all.length > 0 ? { role: 'action', content: 'Removed everything but the template.', changeSet: cleared } : { role: 'note', content: 'Only the template is loaded.' });
+      return true;
+    }
+    var items = targetsOf(scene, command);
+    if (items.length === 0) {
+      if (command.subject.split(/\s+/).length > 6) {
+        return false;
+      }
+      reply(userId, {
+        role: 'note', content: /^(?:everything|all)$/i.test(command.subject) ? 'Only the template is loaded.'
+          : isPronoun(command.subject) ? 'Nothing is selected. Name the item, or select it first.'
+            : 'Nothing in the scene is called \u201c' + command.subject + '\u201d. To add it, say \u201cshow ' + command.subject + '\u201d.' 
+      });
+      return true;
+    }
+    var ids = items.map(item => item.id);
+    if (command.op === 'only') {
+      var rest = sceneItems(scene).filter(item => ids.indexOf(item.id) === -1 && item.visible).map(item => item.id);
+      var only = change([{ op: 'show', ids: ids }].concat(rest.length > 0 ? [{ op: 'hide', ids: rest }] : []), 'show only ' + command.subject);
+      reply(userId, { role: 'action', content: 'Showing only ' + namesList(items) + (rest.length > 0 ? '; ' + rest.length + (rest.length === 1 ? ' other item is' : ' other items are') + ' hidden.' : '.'), changeSet: only });
+      return true;
+    }
+    // Moving the camera is nothing the bridge can put back: no label, so not in the History menu.
+    var done = change([Object.assign({ op: command.op, ids: ids }, command.op === 'colour' ? { colour: command.colour } : {})], command.op === 'zoom' ? '' : command.op + ' ' + command.subject);
+    reply(userId, { role: 'action', content: DONE[command.op] + namesList(items) + '.', changeSet: command.op === 'zoom' ? undefined : done });
+    return true;
+  };
+
+  /* Find a term by name, by "it", or by a name with a slip in it. */
+  var findToShow = function (subject) {
+    if (isPronoun(subject)) {
+      return Promise.resolve(lastTerm ? { short_form: lastTerm.id, label: lastTerm.label } : undefined);
+    }
+    return findExactTerm(subject, (snapshot() || {}).template).catch(() => undefined);
+  };
+
+  var showOne = function (term, userId) {
+    return openImage(term.short_form, term.label).then(function (result) {
+      var shown = { id: term.short_form, label: term.label };
+      if (result.status === 'none') {
+        openTerm(shown.id);
+        reply(userId, { role: 'shown', term: shown, others: [], content: noImage(result) });
+      } else {
+        reply(userId, { role: 'shown', term: shown, others: othersOf(result), content: describeOpened(result), changeSet: result.changeSet });
+      }
+      return true;
+    });
+  };
+
+  /*
+   * "show X", where X may be several things. Resolves with false, having done
+   * nothing, unless every one of them is a term.
+   */
+  var show = function (command, userId) {
+    var here = targetsOf(snapshot(), command);
+    if (here.length > 0) {
+      var hidden = here.filter(item => !item.visible).map(item => item.id);
+      var shown = hidden.length > 0 ? change([{ op: 'show', ids: hidden }], 'show ' + command.subject) : undefined;
+      reply(userId, { role: 'action', content: namesList(here) + (hidden.length > 0 ? ' shown again.' : here.length > 1 ? ' are already in the scene.' : ' is already in the scene.'), changeSet: shown });
+      return Promise.resolve(true);
+    }
+    if (/^(?:the )?template$/i.test(command.subject)) {
+      var template = ((snapshot() || {}).loaded || []).filter(item => item.template).map(item => item.id);
+      reply(userId, { role: 'action', content: 'Template shown.', changeSet: change([{ op: 'show', ids: template }], 'show the template') });
+      return Promise.resolve(true);
+    }
+    if (/^(?:everything|all)$/i.test(command.subject)) {
+      reply(userId, { role: 'note', content: 'Only the template is loaded. Name something to add.' });
+      return Promise.resolve(true);
+    }
+    return findToShow(command.subject).then(function (term) {
+      if (term !== undefined) {
+        return showOne(term, userId);
+      }
+      var parts = subjectsOf(command.subject);
+      if (parts.length > 1) {
+        return Promise.all(parts.map(findToShow)).then(function (terms) {
+          return terms.every(found => found !== undefined) && terms.reduce((before, found) => before.then(() => showOne(found, userId)), Promise.resolve(true));
+        });
+      }
+      return findMisspelt(command.subject).catch(() => undefined).then(function (guess) {
+        if (guess === undefined) {
+          return false;
+        }
+        push({ role: 'note', local: true, content: 'No term is called \u201c' + command.subject + '\u201d. Showing ' + guess.label + '.' });
+        return showOne(guess, userId);
+      });
+    }).catch(() => false);
+  };
+
+  var runCommand = function (command, text, userId) {
     if (command.op !== 'show') {
-      if (named.length === 0) {
-        if (command.subject.split(/\s+/).length > 6) {
+      begin('Changing the scene');
+      return allArrived().then(function () {
+        if (!changeItems(command, userId)) {
           return ask(text, { userId: userId });
         }
-        reply(userId, { role: 'note', content: 'Nothing in the scene is called \u201c' + command.subject + '\u201d.' });
+        end();
         return undefined;
-      }
-      var set1 = change([{ op: command.op, ids: named.map(item => item.id) }], command.op + ' ' + command.subject);
-      reply(userId, { role: 'action', content: (command.op === 'hide' ? 'Hid ' : 'Removed ') + named.map(item => item.name || item.id).join(', ') + '.', changeSet: set1 });
-      return undefined;
-    }
-    if (named.length > 0) {
-      var hidden = named.filter(item => !item.visible).map(item => item.id);
-      var set2 = hidden.length > 0 ? change([{ op: 'show', ids: hidden }], 'show ' + command.subject) : undefined;
-      reply(userId, { role: 'action', content: named.map(item => item.name || item.id).join(', ') + (hidden.length > 0 ? ' shown again.' : ' is already in the scene.'), changeSet: set2 });
-      return undefined;
+      });
     }
     begin('Looking up ' + command.subject + ' in VFB');
-    return findExactTerm(command.subject, (scene || {}).template).then(function (term) {
-      return term === undefined ? undefined : openImage(term.short_form, term.label).then(result => ({ term: term, result: result }));
-    }).catch(() => undefined).then(function (opened) {
-      if (opened === undefined) {
+    return show(command, userId).then(function (done) {
+      if (!done) {
         // Not the name of a term, or the lookup failed: the service may do better.
         return ask(text, { userId: userId });
-      }
-      var result = opened.result;
-      var term = { id: opened.term.short_form, label: opened.term.label };
-      if (result.status === 'none') {
-        openTerm(term.id);
-        reply(userId, { role: 'shown', term: term, others: [], content: noImage(result) });
-      } else {
-        reply(userId, { role: 'shown', term: term, others: othersOf(result), content: describeOpened(result), changeSet: result.changeSet });
       }
       end();
       return undefined;
     });
+  };
+
+  /* "hide the medulla and show the lobula", in order. */
+  var runCommands = function (commands, userId) {
+    begin('Changing the scene');
+    return commands.reduce((before, command) => before.then(() => command.op === 'show' ? undefined : allArrived()).then(function () {
+      if (command.op !== 'show') {
+        if (!changeItems(command, userId)) {
+          reply(userId, { role: 'note', content: 'Nothing in the scene is called \u201c' + command.subject + '\u201d.' });
+        }
+        return undefined;
+      }
+      return show(command, userId).then(function (done) {
+        if (!done) {
+          reply(userId, { role: 'note', content: 'VFB has no term called \u201c' + command.subject + '\u201d.' });
+        }
+      });
+    }), Promise.resolve()).then(end);
+  };
+
+  /* "show me DA1 lPN and tell me its transmitter": show it, then ask the whole. */
+  var showThenAsk = function (command, text, userId) {
+    findToShow(command.subject).then(term => term === undefined ? undefined : openImage(term.short_form, term.label)).then(function (result) {
+      if (result !== undefined && result.changeSet !== undefined) {
+        push({ role: 'action', local: true, content: describeOpened(result), changeSet: result.changeSet });
+        save();
+      }
+    }).catch(() => undefined);
+    return ask(text, { userId: userId });
   };
 
   /*
@@ -379,6 +557,14 @@ export function createChatStore (win) {
     }
     var userId = push({ role: 'user', content: text });
     var scene = snapshot();
+    var commands = scene ? parseSceneCommands(text) : undefined;
+    if (commands !== undefined) {
+      return runCommands(commands, userId);
+    }
+    var before = scene ? commandBeforeQuestion(text) : undefined;
+    if (before !== undefined) {
+      return showThenAsk(before, text, userId);
+    }
     var command = scene ? parseSceneCommand(text) : undefined;
     if (command !== undefined && !asksForScene(text)) {
       return Promise.resolve(runCommand(command, text, userId));
@@ -439,6 +625,7 @@ export function createChatStore (win) {
     clear: function () {
       if (!state.busy) {
         context = undefined;
+        lastTerm = undefined;
         set({ messages: [] });
         save();
       }

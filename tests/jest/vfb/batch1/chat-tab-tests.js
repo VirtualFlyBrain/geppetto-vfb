@@ -91,6 +91,19 @@ describe('VFB Chat Tab Tests', () => {
 		await waitForItem(MEDULLA, 'gone');
 	}, 240000);
 
+	it('takes several things in one command, and changes only the scene', async () => {
+		const asked = await page.evaluate(() => window.vfbChatRequests.length);
+		await say('show the medulla and the lobula');
+		await waitForItem(MEDULLA, 'visible');
+		await waitForChat('Added LO on JRC2018Unisex');
+		await say('hide the medulla and make the lobula red');
+		await waitForItem(MEDULLA, 'hidden');
+		await waitForChat('Recoloured');
+		await say('clear the scene');
+		await waitForItem(MEDULLA, 'gone');
+		expect(await page.evaluate(() => window.vfbChatRequests.length)).toBe(asked);
+	}, 240000);
+
 	it('keeps the conversation when the tab is closed and opened again', async () => {
 		await page.evaluate(() => Array.from(document.getElementsByClassName('flexlayout__tab_button')).find(tab => tab.innerText.trim() === 'Chat')
 			.querySelector('.flexlayout__tab_button_trailing').click());
@@ -113,6 +126,13 @@ describe('VFB Chat Tab Tests', () => {
 		await page.waitForFunction(() => document.getElementById('paperFilters') === null, { timeout: 5000 });
 		await page.waitForFunction(() => document.getElementsByClassName('searchResult').length > 0 && document.getElementsByClassName('searchResult')[0].innerText.startsWith('medulla (FBbt_00003748)'), { timeout: 60000 });
 	}, 180000);
+
+	it('shows what a misspelt name was meant to be', async () => {
+		await page.click(ST.SPOT_LIGHT_SEARCH_INPUT_SELECTOR, { clickCount: 3 });
+		await page.keyboard.press('Backspace');
+		await page.keyboard.type('elipsoid body');
+		await page.waitForFunction(() => (document.getElementById('vfbSearchAssist') || { innerText: '' }).innerText.toLowerCase().includes('queries for ellipsoid body'), { timeout: 60000 });
+	}, 90000);
 
 	it('reads several words that match nothing as a question, but not several that do', async () => {
 		const search = async text => {

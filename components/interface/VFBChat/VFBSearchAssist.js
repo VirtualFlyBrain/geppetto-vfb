@@ -1,8 +1,8 @@
 import React, { Component } from 'react';
 import { createPortal } from 'react-dom';
 import { getResultsSOLR } from '@geppettoengine/geppetto-ui/search/datasources/SOLRclient';
-import { isQuestion, isMultiword, hasLinkingWord, nameContains, quickQuery, mergeResults, parseSceneCommand, suggestedQueries } from './sceneIntent';
-import { findExactTerm, findNamedTerm, termInfo } from './vfbLookup';
+import { isQuestion, isMultiword, hasLinkingWord, nameContains, quickQuery, mergeResults, parseSceneCommand, parseSceneCommands, commandBeforeQuestion, suggestedQueries } from './sceneIntent';
+import { findExactTerm, findNamedTerm, findMisspelt, termInfo } from './vfbLookup';
 import { chatBaseUrl, formatCell } from './chatClient';
 import { chatStore } from './chatStore';
 import ChatMessage, { Progress } from './ChatMessage';
@@ -23,7 +23,7 @@ const PAUSE_MS = 300;
 // Rows drawn at a time, and asked for by the quick search. Drawing 1,500 took a second.
 const PAGE = 100;
 const RESULTS_GAP = 14;
-const COMMAND_LABELS = { show: 'Show it', hide: 'Hide it', remove: 'Remove it', undo: 'Undo' };
+const COMMAND_LABELS = { show: 'Show it', hide: 'Hide it', remove: 'Remove it', undo: 'Undo', zoom: 'Zoom to it', select: 'Select it', only: 'Show only this', colour: 'Change the colour', clear: 'Clear the scene', tab: 'Open it' };
 
 // Is the user filtering? Leaving out deprecated terms is the default.
 function hasFilters (configuration) {
@@ -36,7 +36,7 @@ export default class VFBSearchAssist extends Component {
   constructor (props) {
     super(props);
     this.store = chatStore();
-    this.state = { text: '', term: undefined, queries: [], assumed: false, filtered: false, host: undefined, askedId: undefined, chat: this.store.getState() };
+    this.state = { text: '', term: undefined, queries: [], assumed: false, guessed: undefined, filtered: false, host: undefined, askedId: undefined, chat: this.store.getState() };
     this.request = 0;
     this.onScroll = this.onScroll.bind(this);
     this.panelRef = React.createRef();
@@ -139,7 +139,7 @@ export default class VFBSearchAssist extends Component {
     var question = isQuestion(text);
     // Several words keep the panel as it is until the search has answered, so it does not flicker.
     var several = !question && isMultiword(text);
-    this.setState({ text: text, host: this.hostNode(), askedId: fresh ? undefined : this.state.askedId, assumed: several && !fresh && this.state.assumed, filtered: hasFilters(configuration) });
+    this.setState({ text: text, host: this.hostNode(), askedId: fresh ? undefined : this.state.askedId, assumed: several && !fresh && this.state.assumed, guessed: undefined, filtered: hasFilters(configuration) });
     if (!question && !several) {
       this.setState({ term: undefined, queries: [] });
     }
@@ -154,7 +154,11 @@ export default class VFBSearchAssist extends Component {
       } else if (several) {
         this.searchWords(text, request, search);
       } else {
-        search(text);
+        search(text, (rows, moreToCome) => {
+          if (rows.length === 0 && !moreToCome && /^[a-z]{5,}$/i.test(text.trim())) {
+            this.trySpelling(text, () => request === this.request, search);
+          }
+        });
       }
     }, PAUSE_MS);
   }
@@ -222,7 +226,8 @@ export default class VFBSearchAssist extends Component {
    */
   searchWords (text, request, search) {
     var linking = hasLinkingWord(text);
-    var finding = this.findTerm(text, linking);
+    // A plain name needs no look-up: wait and see whether the quick search finds it.
+    var finding = linking ? this.findTerm(text, true) : undefined;
     var outcome;
     search(text, (rows, moreToCome, takeBack) => {
       if (outcome === 'name') {
@@ -244,11 +249,13 @@ export default class VFBSearchAssist extends Component {
         }
         outcome = 'name';
         this.setState({ assumed: false, term: undefined, queries: [] });
-      } else if (outcome === undefined && (linking || !moreToCome)) {
+      } else if (outcome === undefined && !linking && moreToCome) {
+        finding = finding || this.findTerm(text, true);
+      } else if (outcome === undefined) {
         // The quick search finds a whole phrase, so with a linking word its answer will do.
         outcome = 'question';
         this.setState({ assumed: true });
-        this.lookUp(text, finding, () => request === this.request && outcome === 'question', search);
+        this.lookUp(text, finding || this.findTerm(text), () => request === this.request && outcome === 'question', search);
       }
     });
   }
@@ -271,13 +278,29 @@ export default class VFBSearchAssist extends Component {
       if (!wanted()) {
         return undefined;
       }
-      search(term === undefined ? text.replace(/[?!]/g, '') : term.label);
+      if (term === undefined) {
+        search(text.replace(/[?!]/g, ''));
+        this.setState({ term: undefined, queries: [] });
+        return this.trySpelling(text, wanted, search);
+      }
+      search(term.label);
       this.setState({ term: term, queries: [] });
-      return term === undefined ? undefined : termInfo(term.short_form).then(info => {
+      return termInfo(term.short_form).then(info => {
         if (wanted()) {
           this.setState({ queries: suggestedQueries(info, text, 4) });
         }
       }).catch(() => undefined);
+    });
+  }
+
+  /* Nothing found: "elipsoid body" was probably meant to be a name VFB has. */
+  trySpelling (text, wanted, search) {
+    return findMisspelt(text).catch(() => undefined).then(term => {
+      if (term !== undefined && wanted()) {
+        this.setState({ assumed: true, guessed: term.label });
+        return this.lookUp(text, Promise.resolve(term), wanted, search);
+      }
+      return undefined;
     });
   }
 
@@ -312,10 +335,14 @@ export default class VFBSearchAssist extends Component {
     var chat = state.chat;
     var answers = state.askedId === undefined ? [] : chat.messages.filter(message => message.id > state.askedId);
     var asked = state.askedId !== undefined;
-    var command = parseSceneCommand(state.text);
+    var several = parseSceneCommands(state.text);
+    var command = commandBeforeQuestion(state.text) ? undefined : several ? several[0] : parseSceneCommand(state.text);
+    // The text of a "show" goes to the service if VFB has no term of that name.
+    var mayAsk = !command || !several && command.op === 'show' && state.term === undefined;
     return createPortal(
       <div id="vfbSearchAssist" ref={this.panelRef} style={STYLES.assist}>
-        {state.assumed && !asked && <div style={STYLES.hint}>Nothing matches these words as a name, so they are read as a question.{state.filtered ? ' Your filters may also be hiding matches.' : ''}</div>}
+        {state.guessed !== undefined && !asked && <div style={STYLES.hint}>Nothing matches as typed. Showing <b>{state.guessed}</b>.</div>}
+        {state.assumed && state.guessed === undefined && !asked && <div style={STYLES.hint}>Nothing matches these words as a name, so they are read as a question.{state.filtered ? ' Your filters may also be hiding matches.' : ''}</div>}
         {state.queries.length > 0 && (<div>
           <div style={Object.assign({}, STYLES.label, { marginTop: state.assumed && !asked ? 6 : 0 })}>Queries for {state.term.label}</div>
           <div style={STYLES.chips}>
@@ -325,8 +352,8 @@ export default class VFBSearchAssist extends Component {
           </div>
         </div>)}
         <div style={STYLES.buttons}>
-          {!asked && <button type="button" style={STYLES.primary} disabled={chat.busy} onClick={() => this.ask()}>{command ? COMMAND_LABELS[command.op] : 'Answer with chat'}</button>}
-          {!asked && <span style={STYLES.hint}>{chat.busy ? 'The chat is still answering your last question.' : 'or press Enter.'}{!command && <span> Answers are written by an AI model; your question and the ids in this scene are sent to the VFB chat service.{' '}
+          {!asked && <button type="button" style={STYLES.primary} disabled={chat.busy} onClick={() => this.ask()}>{several ? 'Do it' : command ? COMMAND_LABELS[command.op] : 'Answer with chat'}</button>}
+          {!asked && <span style={STYLES.hint}>{chat.busy ? 'The chat is still answering your last question.' : 'or press Enter.'}{mayAsk && <span> Answers are written by an AI model; your question and the ids in this scene are sent to the VFB chat service.{' '}
             <a href={chatBaseUrl(window) + '/privacy'} target="_blank" rel="noopener noreferrer" style={STYLES.link}>Privacy</a></span>}</span>}
           {asked && <button type="button" style={STYLES.secondary} onClick={() => this.props.openChat()}>Continue in the Chat tab</button>}
           {asked && !chat.busy && <button type="button" style={STYLES.secondary} onClick={() => this.setState({ askedId: undefined })}>Ask again</button>}
