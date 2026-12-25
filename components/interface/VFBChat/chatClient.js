@@ -286,6 +286,14 @@ export function sortRows (rows, key, descending) {
   }).map(entry => entry.row);
 }
 
+/**
+ * What to call a term from an answer. Its name is what was looked up, which is
+ * only an id when the question was about the selected item.
+ */
+export function termName (term) {
+  return /^(?:VFB|FBbt)[a-z]*_[a-z0-9]+$/i.test(term.name || '') ? term.label || term.name : term.name || term.label;
+}
+
 /** Words of a label over at most maxLines lines, the last one cut with an ellipsis. */
 export function wrapLabel (label, maxChars, maxLines) {
   var lines = [''];

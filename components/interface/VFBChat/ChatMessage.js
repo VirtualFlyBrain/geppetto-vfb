@@ -1,5 +1,5 @@
 import React, { Component } from 'react';
-import { vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, parseInline, parseBlocks, formatCell, sortRows, wrapLabel, layoutGraph, safeHref } from './chatClient';
+import { vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, parseInline, parseBlocks, formatCell, sortRows, wrapLabel, layoutGraph, safeHref, termName } from './chatClient';
 import { chatStore } from './chatStore';
 import STYLES from './chatStyles';
 
@@ -202,7 +202,7 @@ function About ({ items }) {
 
 function Answer ({ message, busy }) {
   var store = chatStore();
-  var terms = (message.terms || []).filter(term => term && term.id && term.name).slice(0, MAX_TERM_CHIPS);
+  var terms = (message.terms || []).filter(term => term && term.id && termName(term)).slice(0, MAX_TERM_CHIPS);
   var images = (message.images || []).filter(image => image && image.id && image.thumbnail);
   var followOns = (message.followOns || []).filter(chip => chip && chip.label);
   var tables = message.tables || [];
@@ -220,7 +220,7 @@ function Answer ({ message, busy }) {
     </div>)}
     {terms.length > 0 && (<div>
       <div style={STYLES.label}>Show in the scene</div>
-      <div style={STYLES.chips}>{terms.map((term, i) => <button key={i} type="button" style={STYLES.termChip} onClick={() => store.showTerm(term.id, term.name)}>{term.name}</button>)}</div>
+      <div style={STYLES.chips}>{terms.map((term, i) => <button key={i} type="button" style={STYLES.termChip} title={termName(term)} onClick={() => store.showTerm(term.id, termName(term))}>{termName(term)}</button>)}</div>
     </div>)}
     {!message.streaming && followOns.length > 0 && (<div>
       <div style={STYLES.label}>Ask next</div>

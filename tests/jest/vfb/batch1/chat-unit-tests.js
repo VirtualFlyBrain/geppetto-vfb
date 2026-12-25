@@ -3,7 +3,7 @@
  * answer in fixtures/chat-answer.json is a real one from the chat service:
  * hand-written markdown had missed both titled links and links inside bold.
  */
-import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, safeHref, parseInline, parseBlocks, transcriptOf, sortRows, wrapLabel, layoutGraph, formatCell, MAX_SCENE_IDS } from '../../../../components/interface/VFBChat/chatClient';
+import { chatBaseUrl, sceneForChat, createSseParser, vfbIdFromUrl, vfbQueryFromUrl, chatQueryFromUrl, safeHref, parseInline, parseBlocks, transcriptOf, sortRows, wrapLabel, layoutGraph, termName, formatCell, MAX_SCENE_IDS } from '../../../../components/interface/VFBChat/chatClient';
 import { parseSceneCommand, aboutSubject, hasLinkingWord, nameContains, quickQuery, mergeResults, isQuestion, pickExactTerm, pickNamedTerm, imagesForTemplate, regionTerms, suggestedQueries, asksForScene, asksForSelection, mentionsSelection, pointsAtSeveral, itemsNamed, sceneItems, parseSceneCommands, commandBeforeQuestion, subjectsOf, pickMisspelt, plainText } from '../../../../components/interface/VFBChat/sceneIntent';
 import { createSceneBridge, validateSceneActions, MAX_ADD_PER_CHANGESET } from '../../../../components/interface/utils/sceneBridge';
 
@@ -176,6 +176,12 @@ describe('Reading what was typed', () => {
 	it('finds an item by the name people use for it', () => {
 		const scene = { loaded: [{ id: 'VFB_1', name: 'LH on JRC2018Unisex adult brain', visible: true }] };
 		expect(itemsNamed(scene, 'lateral horn', { VFB_1: 'adult lateral horn' }).length).toBe(1);
+	});
+
+	it('names a term, not its id', () => {
+		expect(termName({ id: 'VFB_jrchjtk6', name: 'VFB_jrchjtk6', label: 'EPG(PB08)_L6 (FlyEM-HB:541870397)' })).toBe('EPG(PB08)_L6 (FlyEM-HB:541870397)');
+		expect(termName({ id: 'FBbt_00111763', name: 'LPLC2', label: 'lobula plate-lobula columnar neuron LPLC2' })).toBe('LPLC2');
+		expect(termName({ id: 'VFB_1', name: 'VFB_1' })).toBe('VFB_1');
 	});
 
 	it('recognises questions about the scene', () => {
