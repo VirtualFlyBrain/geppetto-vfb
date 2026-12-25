@@ -23,7 +23,21 @@ describe('VFB Loader Component Tests', () => {
 		page.on('dialog', async dialog => {
 			await dialog.accept("OK");
 		});
+		// A quick load can show the bar and take it away before page.goto() returns,
+		// so each page keeps every label its bar has shown.
+		await page.evaluateOnNewDocument(() => {
+			window.progressLabels = [];
+			new MutationObserver(() => {
+				const bar = document.querySelector('div.progress-bar');
+				const label = bar && bar.getAttribute('datalabel');
+				if (label && label !== window.progressLabels[window.progressLabels.length - 1]) {
+					window.progressLabels.push(label);
+				}
+			}).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['datalabel'] });
+		});
 	});
+
+	const progressLabels = async () => page.evaluate(() => window.progressLabels);
 
 	// First Test cases, loading only 1 instance
 	describe('Test 1 : Test Progress Bar for Loading 1 Instance', () => {
@@ -39,15 +53,12 @@ describe('VFB Loader Component Tests', () => {
 
 		// Check for appearance of Loading component on top right corner
 		it('Waited for Loading Progress Bar to Appear', async () => {
-			// Check that the Tree Browser is visible
-			await wait4selector(page, 'div.progress-bar', { visible: true, timeout : 300000 });
+			await page.waitForFunction(() => window.progressLabels.length > 0, { timeout: 60000 });
 		})
 
 		// Check Loading component is loading '1/1' instance
 		it('Progress Bar Loading 1 Instance(s)', async () => {
-			expect(
-					await page.evaluate(async () => document.getElementsByClassName("progress-bar")[0].getAttribute("datalabel"))
-			).toMatch(/^(Loading|Still loading) \d+\/1\b/);
+			expect((await progressLabels()).some(label => /^(Loading|Still loading) \d+\/1\b/.test(label))).toBe(true);
 		})
 	})
 
@@ -97,14 +108,12 @@ describe('VFB Loader Component Tests', () => {
 
 		// Check that the Loading component appears in top right corner
 		it('Waited for Loading Progress Bar to Appear', async () => {
-			await wait4selector(page, 'div.progress-bar', { visible: true, timeout : 60000 });
+			await page.waitForFunction(() => window.progressLabels.length > 0, { timeout: 60000 });
 		})
 
 		// Check that the Loading component bar has correct text displayed, 'Loading 1/2/'
 		it('Progress Bar Loading 1 Instance(s)', async () => {
-			expect(
-				await page.evaluate(async () => document.getElementsByClassName("progress-bar")[0].getAttribute("datalabel"))
-			).toMatch(/^(Loading|Still loading) \d+\/2\b/);
+			expect((await progressLabels()).some(label => /^(Loading|Still loading) \d+\/2\b/.test(label))).toBe(true);
 		})
 	})
 
@@ -161,15 +170,12 @@ describe('VFB Loader Component Tests', () => {
 
 		// Check the existence of a loading bar in top right corner
 		it('Waited for Loading Progress Bar to Appear', async () => {
-			await wait4selector(page, 'div.progress-bar', { visible: true, timeout : 60000 });
+			await page.waitForFunction(() => window.progressLabels.length > 0, { timeout: 60000 });
 		})
 
 		// Check that the progress bar text shows is loading 3 instances
 		it('Progress Bar Loading 3 Instance(s)', async () => {
-			const datalabel = await page.evaluate(async () => 
-				document.getElementsByClassName("progress-bar")[0].getAttribute("datalabel")
-			);
-			expect(datalabel).toMatch(/^(Loading|Still loading) \d+\/3\b/);
+			expect((await progressLabels()).some(label => /^(Loading|Still loading) \d+\/3\b/.test(label))).toBe(true);
 		})
 	})
 
